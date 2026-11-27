@@ -1867,6 +1867,102 @@ function showSearchNowScreen() {
       if (st) { st.style.display = 'none'; st.textContent = ''; }
     }
 
+
+    // ═══════════════════════════════════════════════
+    // BARRA DE PROGRESSO (anel + etapas) — Link e Print
+    // Reaproveita o visual do Criar Vídeo (.vc-check-item)
+    // ═══════════════════════════════════════════════
+    const _waProg = {};
+
+    function waProgStart(statusEl, key, steps) {
+      waProgStop(key);
+      if (statusEl) { statusEl.style.display = 'none'; statusEl.textContent = ''; }
+      let host = document.getElementById('waProg-' + key);
+      if (!host) {
+        host = document.createElement('div');
+        host.id = 'waProg-' + key;
+        statusEl.parentNode.insertBefore(host, statusEl);
+      }
+      const C = 289; // circunferência do anel (r=46)
+      host.style.display = 'block';
+      host.innerHTML =
+        '<div style="display:flex;flex-direction:column;align-items:center;padding:18px 0 4px;">' +
+          '<div style="position:relative;width:110px;height:110px;">' +
+            '<svg width="110" height="110" style="transform:rotate(-90deg);">' +
+              '<circle cx="55" cy="55" r="46" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="6"/>' +
+              '<circle id="waProgRing-' + key + '" cx="55" cy="55" r="46" fill="none" stroke="#ff1f1f" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + C + '" style="transition:stroke-dashoffset .5s cubic-bezier(.4,0,.2,1);"/>' +
+            '</svg>' +
+            '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;">' +
+              '<span id="waProgPct-' + key + '" style="font-size:1.6rem;font-weight:800;color:#fff;letter-spacing:-1px;">0%</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="vc-checklist" style="margin-top:10px;">' +
+            steps.map(function(t, i) {
+              return '<div class="vc-check-item" id="waProgS-' + key + '-' + i + '">' +
+                '<div class="vc-check-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/></svg></div>' +
+                '<div class="vc-check-texts"><div class="vc-check-title">' + t[0] + '</div><div class="vc-check-sub">' + t[1] + '</div></div></div>';
+            }).join('') +
+          '</div>' +
+          '<div style="font-size:12px;color:rgba(255,255,255,0.3);margin-top:6px;">Pode levar até 1 minuto. Não feche esta tela.</div>' +
+        '</div>';
+
+      const st = { pct: 0, n: steps.length, C: C };
+      const paint = function() {
+        const ring = document.getElementById('waProgRing-' + key);
+        const pctEl = document.getElementById('waProgPct-' + key);
+        if (ring) ring.style.strokeDashoffset = C - (C * st.pct / 100);
+        if (pctEl) pctEl.textContent = Math.floor(st.pct) + '%';
+        const cur = Math.min(st.n - 1, Math.floor(st.pct / (100 / st.n)));
+        for (let i = 0; i < st.n; i++) {
+          const el = document.getElementById('waProgS-' + key + '-' + i);
+          if (el) el.className = 'vc-check-item' + (i < cur ? ' done' : (i === cur ? ' active' : ''));
+        }
+      };
+      st.paint = paint;
+      paint();
+      // Avança rápido no começo e desacelera; nunca passa de 92% até a resposta chegar
+      st.timer = setInterval(function() {
+        st.pct += Math.max(0.15, (92 - st.pct) * 0.035);
+        if (st.pct > 92) st.pct = 92;
+        paint();
+      }, 400);
+      _waProg[key] = st;
+    }
+
+    function waProgStop(key) {
+      const st = _waProg[key];
+      if (st) { clearInterval(st.timer); delete _waProg[key]; }
+    }
+
+    // ok=true: completa em 100% e some; ok=false: some na hora (erro aparece no status)
+    function waProgFinish(key, ok, cb) {
+      const st = _waProg[key];
+      const host = document.getElementById('waProg-' + key);
+      const done = function() { if (host) { host.style.display = 'none'; host.innerHTML = ''; } if (cb) cb(); };
+      if (!st || !ok) { waProgStop(key); done(); return; }
+      clearInterval(st.timer);
+      st.pct = 100; st.paint();
+      for (let i = 0; i < st.n; i++) {
+        const el = document.getElementById('waProgS-' + key + '-' + i);
+        if (el) el.className = 'vc-check-item done';
+      }
+      delete _waProg[key];
+      setTimeout(done, 900);
+    }
+
+    const WA_STEPS_LINK = [
+      ['Lendo o link', 'Identificando o produto...'],
+      ['Buscando o produto na Shopee', 'Pegando nome, preço e fotos...'],
+      ['Gerando textos', 'Criando o conteúdo com IA...'],
+      ['Finalizando', 'Salvando e avisando você...']
+    ];
+    const WA_STEPS_PRINT = [
+      ['Lendo o anúncio', 'Reconhecendo o produto no print...'],
+      ['Buscando o produto na Shopee', 'Pegando nome, preço e fotos...'],
+      ['Gerando textos', 'Criando o conteúdo com IA...'],
+      ['Finalizando', 'Salvando e avisando você...']
+    ];
+
     async function doLinkAnuncio() {
       const input = document.getElementById('linkAnuncioInput');
       const btn = document.getElementById('linkAnuncioBtnSubmit');
@@ -1878,7 +1974,7 @@ function showSearchNowScreen() {
       }
       btn.disabled = true;
       btn.textContent = 'Processando...';
-      showStatus(st, 'Buscando produto e gerando conteúdo... isso pode levar até 1 minuto.', 'info');
+      waProgStart(st, 'link', WA_STEPS_LINK);
       try {
         const res = await fetch(API + '/api/products/from-link', {
           method: 'POST',
@@ -1887,10 +1983,12 @@ function showSearchNowScreen() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Erro ao processar link');
-        showStatus(st, 'Produto "' + data.product.name.substring(0, 50) + '" encontrado! Confira o push que acabou de chegar.', 'ok');
         input.value = '';
+        const okMsg = 'Produto "' + data.product.name.substring(0, 50) + '" encontrado! Confira o push que acabou de chegar.';
+        waProgFinish('link', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; });
       } catch(e) {
-        showStatus(st, '' + e.message, 'err');
+        waProgFinish('link', false);
+        showStatus(st, '' + e.message, 'err'); st.style.display = '';
       } finally {
         btn.disabled = false;
         btn.textContent = 'Gerar com este Link';
@@ -1907,7 +2005,7 @@ function showSearchNowScreen() {
       }
       btn.disabled = true;
       btn.textContent = 'Processando...';
-      showStatus(st, 'Lendo o anúncio, buscando o produto e gerando conteúdo... isso pode levar até 1 minuto.', 'info');
+      waProgStart(st, 'print', WA_STEPS_PRINT);
       try {
         const formData = new FormData();
         formData.append('image', fileInput.files[0]);
@@ -1918,10 +2016,12 @@ function showSearchNowScreen() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Erro ao processar anúncio');
-        showStatus(st, 'Produto "' + data.productNameDetected + '" pinçado! Confira o push que acabou de chegar.', 'ok');
         fileInput.value = '';
+        const okMsg = 'Produto "' + data.productNameDetected + '" pinçado! Confira o push que acabou de chegar.';
+        waProgFinish('print', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; });
       } catch(e) {
-        showStatus(st, '' + e.message, 'err');
+        waProgFinish('print', false);
+        showStatus(st, '' + e.message, 'err'); st.style.display = '';
       } finally {
         btn.disabled = false;
         btn.textContent = 'Pinçar este Anúncio';
