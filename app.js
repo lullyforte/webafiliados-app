@@ -2998,7 +2998,7 @@ function showSearchNowScreen() {
         const t = _pw.test;
         if (t) {
           const v = t.vapid.subscriptions === 0 ? '<span class="pw-bad">sem inscrição neste aparelho</span>' : (t.vapid.sent ? '<span class="pw-ok">enviado</span>' : '<span class="pw-bad">falhou ao enviar</span>');
-          const n = !t.ntfy.configured ? '<span class="pw-bad">sem tópico</span>' : (t.ntfy.sent ? '<span class="pw-ok">enviado</span>' : '<span class="pw-bad">falhou ao enviar</span>');
+          const n = !t.ntfy.configured ? '<span class="pw-bad">sem tópico</span>' : (t.ntfy.sent ? '<span class="pw-ok">enviado</span>' : '<span class="pw-bad">falhou ao enviar</span>' + (t.ntfy.error ? '<br><span style="font-size:.8rem;opacity:.8;">' + String(t.ntfy.error).replace(/[<>&]/g, '') + '</span>' : ''));
           body += '<div class="pw-box">Navegador: ' + v + '<br>ntfy: ' + n + '</div>' + msg;
           if (_pw.notArrived) {
             const tips = [];
