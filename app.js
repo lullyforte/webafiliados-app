@@ -198,6 +198,28 @@
       return outputArray;
     }
 
+    // ── Retomada: lembra a tela (link/print) e o link colado se o celular descartar o app ──
+    function _saveLastScreen(name) {
+      try { localStorage.setItem('wa_last_screen', JSON.stringify({ name: name, at: Date.now() })); } catch(e) {}
+    }
+    function _restoreLastScreen() {
+      try {
+        const raw = localStorage.getItem('wa_last_screen');
+        if (!raw) return false;
+        const st = JSON.parse(raw);
+        // Expira em 2 horas, como a tela do prompt
+        if (!st || !st.at || Date.now() - st.at > 2 * 60 * 60 * 1000) { localStorage.removeItem('wa_last_screen'); return false; }
+        if (st.name === 'link')   { showLinkAnuncioScreen();   return true; }
+        if (st.name === 'pincar') { showPincarAnuncioScreen(); return true; }
+      } catch(e) {}
+      return false;
+    }
+    document.addEventListener('input', function(e) {
+      if (e.target && e.target.id === 'linkAnuncioInput') {
+        try { localStorage.setItem('wa_draft_link', e.target.value); } catch(err) {}
+      }
+    });
+
     function getSession() {
       const saved = localStorage.getItem('wa_session');
       if (!saved) return null;
@@ -214,6 +236,7 @@
     }
 
     function hideAllCards() {
+      try { localStorage.removeItem('wa_last_screen'); } catch(e) {}
       ['loginSection','registerSection','dashSection','accountSection','pushSection','promptSection','packageSection','uploadSection','settingsMenuSection','settingsSection','apiAfiliadoSection','onboardingSection','aiSettingsSection','pincarAnuncioSection','linkAnuncioSection','searchNowSection','aiEditSection','promptsListSection','promptDetailSection','anuncioExpressSection','videosPublicadosSection','videoCreatorSection','appsSection'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
@@ -293,6 +316,7 @@
           await _ensureSubAccounts();
           // Tenta restaurar tela do prompt somente apos carregar sub-contas
           if (_subAccounts.length > 0 && restorePromptIfNeeded()) return;
+          if (_subAccounts.length > 0 && _restoreLastScreen()) return;
           _goToDashOrOnboarding();
         }
       } else {
@@ -927,7 +951,7 @@
       _subAccounts = [];
       _activeSubAccount = null;
       try { sessionStorage.removeItem('wa_active_sub'); } catch(e) {}
-      try { localStorage.removeItem('wa_active_sub'); } catch(e) {}
+      try { localStorage.removeItem('wa_active_sub'); localStorage.removeItem('wa_draft_link'); localStorage.removeItem('wa_last_screen'); } catch(e) {}
       localStorage.removeItem('wa_session');
       document.body.classList.add('pre-login');
       hideAllCards();
@@ -1865,6 +1889,7 @@ function showSearchNowScreen() {
       document.getElementById('bottomNav').style.display = 'flex';
       document.getElementById('headerActions').style.display = 'flex';
       setActiveNav(null);
+      _saveLastScreen('pincar');
       const st = document.getElementById('pincarStatus');
       if (st) { st.style.display = 'none'; st.textContent = ''; }
     }
@@ -1877,6 +1902,9 @@ function showSearchNowScreen() {
       document.getElementById('bottomNav').style.display = 'flex';
       document.getElementById('headerActions').style.display = 'flex';
       setActiveNav(null);
+      _saveLastScreen('link');
+      const _li = document.getElementById('linkAnuncioInput');
+      if (_li && !_li.value) { try { const d = localStorage.getItem('wa_draft_link'); if (d) _li.value = d; } catch(e) {} }
       const st = document.getElementById('linkAnuncioStatus');
       if (st) { st.style.display = 'none'; st.textContent = ''; }
     }
@@ -1998,6 +2026,7 @@ function showSearchNowScreen() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Erro ao processar link');
         input.value = '';
+        try { localStorage.removeItem('wa_draft_link'); } catch(e) {}
         const okMsg = 'Produto "' + data.product.name.substring(0, 50) + '" encontrado! Confira o push que acabou de chegar.';
         waProgFinish('link', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; });
       } catch(e) {
