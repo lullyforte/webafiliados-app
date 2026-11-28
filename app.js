@@ -13,12 +13,13 @@
     function _saveActiveSubAccount(sub) {
       _activeSubAccount = sub;
       try { sessionStorage.setItem('wa_active_sub', JSON.stringify(sub)); } catch(e) {}
+      try { localStorage.setItem('wa_active_sub', JSON.stringify(sub)); } catch(e) {}
       _updateSubAccountChip();
     }
 
     function _loadActiveSubAccount() {
       try {
-        const s = sessionStorage.getItem('wa_active_sub');
+        const s = sessionStorage.getItem('wa_active_sub') || localStorage.getItem('wa_active_sub');
         if (s) _activeSubAccount = JSON.parse(s);
       } catch(e) {}
     }
@@ -54,6 +55,7 @@
           } else if (_activeSubAccount) {
             const fresh = _subAccounts.find(s => s.id === _activeSubAccount.id);
             if (fresh) _saveActiveSubAccount(fresh);
+            else if (_subAccounts.length > 0) _saveActiveSubAccount(_subAccounts[0]);
           }
           return; // sucesso, sai do loop
         } catch(e) {
@@ -303,13 +305,22 @@
     // (expirado, revogado, ou erro de rede tratado como invalido por
     // seguranca — evita deixar o usuario preso numa tela quebrada).
     async function _validarSessao() {
+      // Só invalida a sessão quando o servidor diz que o token não vale (401/403/404).
+      // Erro de rede, servidor acordando (502/503), 429 ou 500 NÃO podem deslogar:
+      // ao voltar do segundo plano isso acontece com frequência e apagava o login.
+      const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(function() { ctrl.abort(); }, 12000) : null;
       try {
         const res = await fetch(API + '/api/affiliates/me', {
-          headers: { 'Authorization': 'Bearer ' + SESSION.token }
+          headers: { 'Authorization': 'Bearer ' + SESSION.token },
+          signal: ctrl ? ctrl.signal : undefined
         });
-        return res.ok;
+        if (res.status === 401 || res.status === 403 || res.status === 404) return false;
+        return true;
       } catch (e) {
-        return false;
+        return true;
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     }
 
@@ -916,6 +927,7 @@
       _subAccounts = [];
       _activeSubAccount = null;
       try { sessionStorage.removeItem('wa_active_sub'); } catch(e) {}
+      try { localStorage.removeItem('wa_active_sub'); } catch(e) {}
       localStorage.removeItem('wa_session');
       document.body.classList.add('pre-login');
       hideAllCards();
