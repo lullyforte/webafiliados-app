@@ -2891,8 +2891,9 @@ function showSearchNowScreen() {
     let _pw = { step: 0, waiting: null, topic: null, server: null, test: null, msg: '', os: null };
 
     // ── OneSignal (canal extra, no lugar do ntfy quando o servidor tem as chaves) ──
-    // O assistente sempre guia pelo OneSignal. Se o servidor ainda não tem as chaves, o passo avisa.
-    function _pwOsMode() { return true; }
+    // Usa OneSignal quando o servidor tem as chaves. Sem as chaves, o assistente cai no ntfy,
+    // com botões que abrem a loja certa de dentro do Afilia. O afiliado nunca vê aviso técnico.
+    function _pwOsMode() { return !!(_pw.os && _pw.os.enabled); }
     async function _pwRetryOs() { await _pwLoadOs(); _pwRender(); }
     async function _pwLoadOs() {
       try {
@@ -3064,13 +3065,15 @@ function showSearchNowScreen() {
 
       if (s === 0) {
         body = '<h2>Instale o Afilia no celular</h2>';
+        const shareSvg = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M12 3v12M8 7l4-4 4 4"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg>';
         if (ios) {
-          body += '<p>No iPhone, os avisos só funcionam com o Afilia na tela de início:</p><ol><li>Toque em <b>Compartilhar</b> (quadrado com seta, embaixo no Safari)</li><li>Escolha <b>Adicionar à Tela de Início</b></li><li>Feche o Safari e <b>abra o Afilia pelo ícone</b>. O assistente continua daqui.</li></ol>' +
+          body += '<p>Só falta colocar o Afilia na tela de início do iPhone. É rápido, siga os 3 passos:</p><ol><li>Toque no botão <b>Compartilhar</b> ' + shareSvg + ' (fica embaixo, no meio do Safari)</li><li>Role e toque em <b>Adicionar à Tela de Início</b></li><li>Toque em <b>Adicionar</b>, feche o Safari e <b>abra o Afilia pelo ícone novo</b>. O assistente continua sozinho.</li></ol>' +
+                  '<div style="text-align:center;font-size:2rem;animation:pwBounce 1s infinite;">&#11015;&#65039;</div><style>@keyframes pwBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}</style>' +
                   btn('Pular (usar só o ' + alt + ')', '_pwSkip(\'skipInstall\')', true);
         } else if (_pwDeferredInstall) {
-          body += '<p>Instalando, o Afilia abre como um app e recebe os avisos com mais confiança.</p>' + btn('Instalar o Afilia', '_pwInstall()') + btn('Agora não, continuar', '_pwSkip(\'skipInstall\')', true);
+          body += '<p>Toque no botão e o Afilia vira um app no seu celular. Sem loja, sem procurar nada.</p>' + btn('Instalar o Afilia agora', '_pwInstall()') + btn('Agora não, continuar', '_pwSkip(\'skipInstall\')', true);
         } else {
-          body += '<p>' + (android ? 'No Chrome, toque no menu <b>⋮</b> e escolha <b>Instalar app</b> (ou Adicionar à tela inicial).' : 'No navegador, use a opção Instalar app / Adicionar à tela inicial.') + ' Se já instalou, abra pelo ícone.</p>' + btn('Continuar', '_pwSkip(\'skipInstall\')');
+          body += '<p>' + (android ? 'Toque no menu <b>&#8942;</b> (três pontinhos, no canto de cima do Chrome) e depois em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>). Depois abra o Afilia pelo ícone novo.' : 'No navegador, use a opção Instalar app / Adicionar à tela inicial.') + '</p>' + btn('Já instalei, continuar', '_pwSkip(\'skipInstall\')') + btn('Agora não, continuar', '_pwSkip(\'skipInstall\')', true);
         }
       } else if (s === 1) {
         body = '<h2>Ative os avisos</h2><p>Um toque pede a permissão e liga os avisos neste aparelho.</p>' + msg;
@@ -3087,9 +3090,9 @@ function showSearchNowScreen() {
           body += '<p class="pw-bad">As notificações estão bloqueadas.</p><ol><li>Toque no cadeado ao lado do endereço (ou segure o ícone do app) → <b>Permissões → Notificações → Permitir</b></li><li>Volte aqui e toque em Conectar</li></ol>';
         }
         if (_pw.os && _pw.os.enabled) body += btn('Conectar', '_pwDoOs()') + btn('Pular por enquanto', '_pwSkip(\'skipOs\')', true);
-        else body += '<p class="pw-warn">O OneSignal ainda não está ativado neste servidor. O administrador precisa criar o app no OneSignal e colocar ONESIGNAL_APP_ID e ONESIGNAL_API_KEY no Render.</p>' + btn('Tentar de novo', '_pwRetryOs()') + btn('Pular por enquanto', '_pwSkip(\'skipOs\')', true);
+        else body += btn('Tentar de novo', '_pwRetryOs()') + btn('Continuar', '_pwSkip(\'skipOs\')', true);
       } else if (s === 2) {
-        body = '<h2>Instale o ntfy</h2><p>O ntfy é um app gratuito que entrega os avisos mesmo com o Afilia fechado. Instale e <b>volte aqui</b>: o assistente avança sozinho.</p>';
+        body = '<h2>Instale o app de avisos</h2><p>Toque no botão: a loja abre direto no app certo (o ntfy, gratuito). Toque em <b>Instalar</b>, e depois <b>volte para o Afilia</b>. O assistente avança sozinho.</p>';
         if (ios || !android) body += btn('Abrir na App Store', '_pwStore(\'ios\')');
         if (android || !ios) body += btn('Abrir na Play Store', '_pwStore(\'android\')');
         body += btn('Já tenho o ntfy instalado', '_pwNtfyInstalled()', true);
