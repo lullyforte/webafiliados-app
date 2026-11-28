@@ -2,8 +2,12 @@
 const CACHE_NAME = 'webafiliados-pwa-v2';
 
 const ASSETS = [
-  '/sw.js',
+  './sw.js',
 ];
+
+// O app pode ficar numa subpasta (GitHub Pages), então os caminhos partem do escopo do SW
+const ICON  = new URL('icons/icon-192x192.png', self.registration.scope).href;
+const BADGE = new URL('icons/badge-72x72.png', self.registration.scope).href;
 
 function notifyClients(msg) {
   self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
@@ -50,10 +54,10 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body,
-    icon: '/icons/icon-192x192.png',
-    badge: '/icons/badge-72x72.png',
+    icon: ICON,
+    badge: BADGE,
     tag: data.tag || 'webafiliados',
-    data: { url: data.data?.url || '/' },
+    data: { url: data.data?.url || self.registration.scope },
     actions: data.actions || [],
   };
 
@@ -76,7 +80,7 @@ self.addEventListener('notificationclick', (event) => {
 
   const targetUrl = (event.notification.data && event.notification.data.url)
     ? event.notification.data.url
-    : '/';
+    : self.registration.scope;
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
