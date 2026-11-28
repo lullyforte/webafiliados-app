@@ -2021,7 +2021,7 @@ function showSearchNowScreen() {
         const res = await fetch(API + '/api/products/from-link', {
           method: 'POST',
           headers: { 'Authorization': 'Bearer ' + SESSION.token, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ link })
+          body: JSON.stringify({ link, subAccountId: _activeSubAccount ? _activeSubAccount.id : undefined })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Erro ao processar link');
@@ -2052,6 +2052,7 @@ function showSearchNowScreen() {
       try {
         const formData = new FormData();
         formData.append('image', fileInput.files[0]);
+        if (_activeSubAccount && _activeSubAccount.id) formData.append('subAccountId', _activeSubAccount.id);
         const res = await fetch(API + '/api/products/from-screenshot', {
           method: 'POST',
           headers: { 'Authorization': 'Bearer ' + SESSION.token },
