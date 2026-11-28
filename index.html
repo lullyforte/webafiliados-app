@@ -1324,7 +1324,7 @@
       <div class="settings-menu-item" onclick="showAppsScreen()">
         <div class="settings-menu-item-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color:var(--red)"><rect x="2" y="3" width="7" height="7" rx="1.5"/><rect x="15" y="3" width="7" height="7" rx="1.5"/><rect x="2" y="14" width="7" height="7" rx="1.5"/><rect x="15" y="14" width="7" height="7" rx="1.5"/></svg></div>
         <p class="title">Apps & Integrações</p>
-        <p class="desc">NTFY, OpenRouter, Gemini, Shopee e mais</p>
+        <p class="desc">Avisos, OpenRouter, Gemini, Shopee e mais</p>
         <div class="settings-menu-item-arrow">›</div>
       </div>
       <div class="settings-menu-item" onclick="showAccountScreen()">
@@ -2106,35 +2106,18 @@
         }
       </style>
 
-      <!-- NTFY -->
+      <!-- AVISOS (OneSignal) -->
       <div class="apps-card">
         <div class="apps-card-header">
           <div class="apps-icon-wrap">🔔</div>
           <div>
-            <div class="apps-card-name">NTFY</div>
-            <div class="apps-card-tagline">Push no celular mesmo offline</div>
+            <div class="apps-card-name">Avisos no celular</div>
+            <div class="apps-card-tagline">Receba quando seu conteúdo ficar pronto</div>
           </div>
         </div>
-        <div class="apps-desc">Receba notificações em tempo real quando seu conteúdo ficar pronto — sem app aberto, sem depender de internet no momento certo.</div>
-
-        <div id="appsNtfyTopic" style="display:none;">
-          <div class="apps-topic-box">
-            <span class="apps-topic-val" id="appsTopicText">carregando...</span>
-            <button class="apps-copy-btn" onclick="copyAppsNtfyTopic()">Copiar</button>
-          </div>
-        </div>
-
-        <div class="apps-divider"></div>
-        <div class="apps-section-label">Tutorial rápido</div>
-        <ol class="apps-steps">
-          <li>Baixe o NTFY no seu celular pelo botão abaixo</li>
-          <li>Abra o app → toque em <strong style="color:#fff">+</strong> → cole seu tópico</li>
-          <li>Pronto! Você vai receber alertas automáticos do Afilia IA</li>
-        </ol>
+        <div class="apps-desc">O Afilia avisa no seu celular assim que o conteúdo estiver pronto. Você não precisa baixar nenhum outro app: o assistente guia tudo aqui dentro.</div>
         <div class="apps-btn-row" style="margin-top:14px;">
-          <a class="apps-btn primary" href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank">▶ Android</a>
-          <a class="apps-btn primary" href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank">▶ iOS</a>
-          <a class="apps-btn" href="https://ntfy.sh" target="_blank">🌐 Site oficial</a>
+          <a class="apps-btn primary" href="#" onclick="openPushWizard(true);return false;">🔔 Configurar avisos</a>
         </div>
       </div>
 
@@ -2230,7 +2213,7 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=20261128"></script>
 
   <!-- MODAL: IMAGEM DO PRODUTO -->
   <div id="imageModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:none;align-items:center;justify-content:center;flex-direction:column;padding:24px;">

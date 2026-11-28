@@ -1210,7 +1210,6 @@
       document.getElementById('bottomNav').style.display = 'flex';
       document.getElementById('headerActions').style.display = 'flex';
       setActiveNav(null);
-      loadAppsNtfyTopic();
     }
 
     let _currentSubAccountId = null;
