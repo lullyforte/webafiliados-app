@@ -1016,6 +1016,7 @@
       setActiveNav('navInicio');
       loadHeroCarousel();
       loadReadyVideoGallery();
+      _pwMaybeAutoOpen();
     }
 
     function showAccountScreen() {
@@ -1173,6 +1174,7 @@
       document.getElementById('bottomNav').style.display = 'flex';
       document.getElementById('headerActions').style.display = 'flex';
       setActiveNav(null);
+      loadAppsNtfyTopic();
     }
 
     let _currentSubAccountId = null;
@@ -2833,6 +2835,268 @@ function showSearchNowScreen() {
       } catch(e) {
         showStatus(st, '' + e.message, 'err');
       }
+    }
+
+    // ═══════════════════════════════════════════════
+    // ASSISTENTE DE NOTIFICAÇÕES (instalar app → avisos → ntfy → teste)
+    // ═══════════════════════════════════════════════
+    const PW_STEPS = ['Aparelho', 'Avisos', 'Instalar ntfy', 'Conectar ntfy', 'Teste'];
+    const PW_LINKS = {
+      android: 'https://play.google.com/store/apps/details?id=io.heckel.ntfy',
+      ios: 'https://apps.apple.com/app/ntfy/id1625396347'
+    };
+    let _pwDeferredInstall = null;
+    let _pw = { step: 0, waiting: null, topic: null, server: null, test: null, msg: '' };
+
+    window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); _pwDeferredInstall = e; if (document.getElementById('pwOverlay')) _pwRender(); });
+    window.addEventListener('appinstalled', function() { _pwDeferredInstall = null; });
+
+    function _pwIsIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+    function _pwIsAndroid() { return /android/i.test(navigator.userAgent); }
+    function _pwStandalone() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; }
+    function _pwKey() { const id = SESSION ? (SESSION.affiliate ? SESSION.affiliate.id : SESSION.id) : 'x'; return 'wa_push_wizard_' + id; }
+    function _pwState() { try { return JSON.parse(localStorage.getItem(_pwKey()) || '{}'); } catch (e) { return {}; } }
+    function _pwSave(p) { try { localStorage.setItem(_pwKey(), JSON.stringify(Object.assign(_pwState(), p))); } catch (e) {} }
+    function _pwAuth() { return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SESSION.token }; }
+
+    async function _pwSubscribe() {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        throw new Error('NOSUPPORT');
+      }
+      const keyData = await (await fetch(API + '/api/push/vapid-key')).json();
+      const reg = await navigator.serviceWorker.ready;
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('PERM_' + perm);
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(keyData.publicKey) });
+      const res = await fetch(API + '/api/push/subscribe', { method: 'POST', headers: _pwAuth(), body: JSON.stringify({ subscription: sub.toJSON() }) });
+      if (!res.ok) { const d = await res.json().catch(function() { return {}; }); throw new Error(d.error || 'Erro ao salvar a inscrição'); }
+    }
+
+    // Já está inscrito neste aparelho? Se sim, reenvia a inscrição ao servidor (conserta "ativado mas não salvo")
+    async function _pwPushDone() {
+      try {
+        if (!('PushManager' in window) || Notification.permission !== 'granted') return false;
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) return false;
+        await fetch(API + '/api/push/subscribe', { method: 'POST', headers: _pwAuth(), body: JSON.stringify({ subscription: sub.toJSON() }) });
+        return true;
+      } catch (e) { return false; }
+    }
+
+    async function _pwLoadTopic() {
+      if (_pw.topic) return true;
+      try {
+        const res = await fetch(API + '/api/push/ntfy-topic', { headers: _pwAuth() });
+        const d = await res.json();
+        if (!res.ok || !d.topic) throw new Error(d.error || 'Erro');
+        _pw.topic = d.topic; _pw.server = d.server || 'ntfy.sh';
+        return true;
+      } catch (e) { return false; }
+    }
+
+    function _pwInjectStyle() {
+      if (document.getElementById('pwStyle')) return;
+      const st = document.createElement('style');
+      st.id = 'pwStyle';
+      st.textContent =
+        '#pwOverlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.93);overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 16px);}' +
+        '#pwOverlay .pw-card{max-width:440px;margin:0 auto;}' +
+        '#pwOverlay .pw-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;}' +
+        '#pwOverlay .pw-title{font-weight:800;font-size:1.05rem;color:#fff;}' +
+        '#pwOverlay .pw-x{background:none;border:none;color:rgba(255,255,255,.5);font-size:26px;line-height:1;padding:4px 8px;cursor:pointer;}' +
+        '#pwOverlay .pw-dots{display:flex;gap:6px;margin-bottom:20px;}' +
+        '#pwOverlay .pw-dot{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.1);}' +
+        '#pwOverlay .pw-dot.done{background:#4caf50;}#pwOverlay .pw-dot.active{background:#ff1f1f;}' +
+        '#pwOverlay .pw-step{font-size:12px;color:rgba(255,255,255,.4);margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px;}' +
+        '#pwOverlay h2{font-size:1.35rem;color:#fff;margin:0 0 10px;}' +
+        '#pwOverlay p,#pwOverlay li{font-size:.98rem;color:rgba(255,255,255,.72);line-height:1.5;}' +
+        '#pwOverlay ol{padding-left:20px;margin:8px 0 14px;}' +
+        '#pwOverlay .pw-btn{display:block;width:100%;padding:15px;border-radius:12px;border:none;background:#ff1f1f;color:#fff;font-weight:700;font-size:1rem;margin-top:12px;cursor:pointer;text-align:center;text-decoration:none;box-sizing:border-box;}' +
+        '#pwOverlay .pw-btn.sec{background:rgba(255,255,255,.08);color:#fff;font-weight:600;}' +
+        '#pwOverlay .pw-btn:disabled{opacity:.5;}' +
+        '#pwOverlay .pw-box{background:rgba(255,255,255,.06);border-radius:10px;padding:12px;font-size:.9rem;color:#fff;word-break:break-all;margin:10px 0;}' +
+        '#pwOverlay .pw-ok{color:#4caf50;}#pwOverlay .pw-bad{color:#f44336;}#pwOverlay .pw-warn{color:#ffb74d;}';
+      document.head.appendChild(st);
+    }
+
+    async function openPushWizard(force) {
+      if (!SESSION) return;
+      _pwInjectStyle();
+      let ov = document.getElementById('pwOverlay');
+      if (!ov) { ov = document.createElement('div'); ov.id = 'pwOverlay'; document.body.appendChild(ov); }
+      const stt = _pwState();
+      _pw.waiting = null; _pw.test = null; _pw.msg = '';
+      _pw.step = force && stt.done ? 0 : (stt.step || 0);
+      _pwRender();
+      await _pwAutoSkip();
+      _pwRender();
+    }
+
+    // Pula o que já está pronto
+    async function _pwAutoSkip() {
+      const stt = _pwState();
+      for (let guard = 0; guard < 6; guard++) {
+        if (_pw.step === 0 && (_pwStandalone() || stt.skipInstall)) { _pw.step = 1; continue; }
+        if (_pw.step === 1 && (await _pwPushDone() || stt.skipPush)) { _pw.step = 2; continue; }
+        if (_pw.step === 2 && stt.ntfyInstalled) { _pw.step = 3; continue; }
+        if (_pw.step === 3 && stt.ntfyConnected) { _pw.step = 4; continue; }
+        break;
+      }
+      _pwSave({ step: _pw.step });
+    }
+
+    function _pwGo(n) { _pw.step = n; _pw.msg = ''; _pw.waiting = null; _pwSave({ step: n }); _pwRender(); }
+    function _pwClose(dismiss) {
+      if (dismiss) _pwSave({ dismissedAt: Date.now() });
+      const ov = document.getElementById('pwOverlay'); if (ov) ov.remove();
+    }
+
+    function _pwRender() {
+      const ov = document.getElementById('pwOverlay'); if (!ov) return;
+      const s = _pw.step, ios = _pwIsIOS(), android = _pwIsAndroid();
+      let body = '';
+      const btn = function(label, fn, sec, dis) { return '<button class="pw-btn' + (sec ? ' sec' : '') + '"' + (dis ? ' disabled' : '') + ' onclick="' + fn + '">' + label + '</button>'; };
+      const msg = _pw.msg ? '<p class="' + (_pw.msgClass || '') + '">' + _pw.msg + '</p>' : '';
+
+      if (s === 0) {
+        body = '<h2>Instale o Afilia no celular</h2>';
+        if (ios) {
+          body += '<p>No iPhone, os avisos só funcionam com o Afilia na tela de início:</p><ol><li>Toque em <b>Compartilhar</b> (quadrado com seta, embaixo no Safari)</li><li>Escolha <b>Adicionar à Tela de Início</b></li><li>Feche o Safari e <b>abra o Afilia pelo ícone</b>. O assistente continua daqui.</li></ol>' +
+                  btn('Pular (usar só o ntfy)', '_pwSkip(\'skipInstall\')', true);
+        } else if (_pwDeferredInstall) {
+          body += '<p>Instalando, o Afilia abre como um app e recebe os avisos com mais confiança.</p>' + btn('Instalar o Afilia', '_pwInstall()') + btn('Agora não, continuar', '_pwSkip(\'skipInstall\')', true);
+        } else {
+          body += '<p>' + (android ? 'No Chrome, toque no menu <b>⋮</b> e escolha <b>Instalar app</b> (ou Adicionar à tela inicial).' : 'No navegador, use a opção Instalar app / Adicionar à tela inicial.') + ' Se já instalou, abra pelo ícone.</p>' + btn('Continuar', '_pwSkip(\'skipInstall\')');
+        }
+      } else if (s === 1) {
+        body = '<h2>Ative os avisos</h2><p>Um toque pede a permissão e liga os avisos neste aparelho.</p>' + msg;
+        if (!('PushManager' in window)) {
+          body += '<p class="pw-warn">Este navegador não aceita avisos do site' + (ios ? ' (no iPhone, só pelo ícone na tela de início)' : '') + '. Você ainda pode receber pelo ntfy.</p>' + btn('Continuar só com ntfy', '_pwSkip(\'skipPush\')');
+        } else if (Notification.permission === 'denied') {
+          body += '<p class="pw-bad">As notificações estão bloqueadas.</p><ol><li>' + (ios ? 'Abra <b>Ajustes → Notificações → Afilia</b> e permita' : 'Toque no cadeado ao lado do endereço (ou segure o ícone do app) → <b>Permissões → Notificações → Permitir</b>') + '</li><li>Volte aqui e toque em tentar de novo</li></ol>' + btn('Tentar de novo', '_pwDoPush()') + btn('Pular por enquanto', '_pwSkip(\'skipPush\')', true);
+        } else {
+          body += btn('Ativar avisos', '_pwDoPush()') + btn('Pular (usar só o ntfy)', '_pwSkip(\'skipPush\')', true);
+        }
+      } else if (s === 2) {
+        body = '<h2>Instale o ntfy</h2><p>O ntfy é um app gratuito que entrega os avisos mesmo com o Afilia fechado. Instale e <b>volte aqui</b>: o assistente avança sozinho.</p>';
+        if (ios || !android) body += btn('Abrir na App Store', '_pwStore(\'ios\')');
+        if (android || !ios) body += btn('Abrir na Play Store', '_pwStore(\'android\')');
+        body += btn('Já tenho o ntfy instalado', '_pwNtfyInstalled()', true);
+      } else if (s === 3) {
+        body = '<h2>Conecte o ntfy</h2>';
+        if (!_pw.topic) {
+          body += '<p>Preparando seu tópico...</p>' + msg;
+          _pwLoadTopic().then(function(ok) { if (!ok) { _pw.msg = 'Não consegui buscar seu tópico agora. Verifique a internet e tente de novo.'; _pw.msgClass = 'pw-bad'; } _pwRender(); });
+        } else {
+          body += '<p>Toque abaixo: o ntfy abre já inscrito no seu tópico, sem copiar nada.</p>' + btn('Abrir no ntfy', '_pwOpenNtfy()') + msg +
+                  '<p style="font-size:.85rem;">Se preferir, copie o tópico e cole no ntfy (botão +):</p><div class="pw-box">' + _pw.topic + '</div>' + btn('Copiar tópico', '_pwCopyTopic()', true) + btn('Já conectei', '_pwNtfyConnected()', true) + btn('Voltar e instalar o ntfy', '_pwGo(2)', true);
+        }
+      } else if (s === 4) {
+        body = '<h2>Teste</h2><p>Vamos mandar um aviso de teste pelos dois caminhos.</p>';
+        const t = _pw.test;
+        if (t) {
+          const v = t.vapid.subscriptions === 0 ? '<span class="pw-bad">sem inscrição neste aparelho</span>' : (t.vapid.sent ? '<span class="pw-ok">enviado</span>' : '<span class="pw-bad">falhou ao enviar</span>');
+          const n = !t.ntfy.configured ? '<span class="pw-bad">sem tópico</span>' : (t.ntfy.sent ? '<span class="pw-ok">enviado</span>' : '<span class="pw-bad">falhou ao enviar</span>');
+          body += '<div class="pw-box">Navegador: ' + v + '<br>ntfy: ' + n + '</div>' + msg;
+          if (_pw.notArrived) {
+            const tips = [];
+            if (t.vapid.subscriptions === 0) tips.push('Navegador: volte ao passo de avisos e ative de novo.');
+            else tips.push(ios ? 'Navegador: em <b>Ajustes → Notificações → Afilia</b>, permita, e desligue o modo Foco.' : 'Navegador: em <b>Configurações → Apps → Chrome (ou Afilia) → Notificações</b> permita, e em <b>Bateria</b> deixe sem restrição.');
+            tips.push('ntfy: abra o app e confira se o tópico aparece na lista. No Android, deixe a bateria do ntfy sem restrição.');
+            body += '<p class="pw-warn">Dicas:</p><ol><li>' + tips.join('</li><li>') + '</li></ol>' + btn('Enviar de novo', '_pwSendTest()') + btn('Voltar ao passo de avisos', '_pwGo(1)', true);
+          } else {
+            body += '<p>Chegou alguma notificação?</p>' + btn('Chegou ✅', '_pwFinish()') + btn('Não chegou', '_pwNotArrived()', true);
+          }
+        } else {
+          body += msg + btn('Enviar aviso de teste', '_pwSendTest()');
+        }
+      } else {
+        body = '<h2>Tudo pronto! 🎉</h2><p>Quando seu prompt ou vídeo ficar pronto, você será avisado.</p>' + btn('Criar anúncio', '_pwFinishGo()') + btn('Fechar', '_pwClose(false)', true);
+      }
+
+      const dots = PW_STEPS.map(function(_, i) { return '<div class="pw-dot' + (i < s ? ' done' : (i === s ? ' active' : '')) + '"></div>'; }).join('');
+      ov.innerHTML = '<div class="pw-card"><div class="pw-top"><span class="pw-title">Notificações</span><button class="pw-x" onclick="_pwClose(true)" aria-label="Fechar">×</button></div>' +
+        '<div class="pw-dots">' + dots + '</div>' + (s < 5 ? '<div class="pw-step">Passo ' + (s + 1) + ' de ' + PW_STEPS.length + ' · ' + PW_STEPS[s] + '</div>' : '') + body + '</div>';
+    }
+
+    function _pwSkip(flag) { const o = {}; o[flag] = true; _pwSave(o); _pwGo(_pw.step + 1); _pwAutoSkip().then(_pwRender); }
+    async function _pwInstall() {
+      if (!_pwDeferredInstall) return;
+      _pwDeferredInstall.prompt();
+      const r = await _pwDeferredInstall.userChoice; _pwDeferredInstall = null;
+      if (r && r.outcome === 'accepted') { _pwSave({ skipInstall: true }); _pwGo(1); } else { _pwRender(); }
+    }
+    async function _pwDoPush() {
+      _pw.msg = 'Ativando...'; _pw.msgClass = ''; _pwRender();
+      try { await _pwSubscribe(); _pwGo(2); await _pwAutoSkip(); _pwRender(); }
+      catch (e) {
+        if (e.message === 'NOSUPPORT') _pw.msg = 'Este navegador não aceita avisos.';
+        else if (e.message === 'PERM_denied') _pw.msg = 'Permissão bloqueada.';
+        else if (e.message.indexOf('PERM_') === 0) _pw.msg = 'Você não permitiu. Toque em Ativar avisos e escolha Permitir.';
+        else _pw.msg = e.message;
+        _pw.msgClass = 'pw-bad'; _pwRender();
+      }
+    }
+    function _pwStore(kind) { _pw.waiting = 'store'; window.open(PW_LINKS[kind], '_blank'); }
+    function _pwNtfyInstalled() { _pwSave({ ntfyInstalled: true }); _pwGo(3); }
+    function _pwOpenNtfy() {
+      _pw.waiting = 'ntfy'; _pw.openedAt = Date.now(); _pw.hidden = false;
+      const a = document.createElement('a'); a.href = 'ntfy://' + _pw.server + '/' + _pw.topic; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function() {
+        if (_pw.waiting === 'ntfy' && !_pw.hidden && document.visibilityState === 'visible') {
+          _pw.waiting = null;
+          _pw.msg = 'Parece que o ntfy não abriu. Instale o ntfy e tente de novo, ou copie o tópico abaixo.'; _pw.msgClass = 'pw-warn'; _pwRender();
+        }
+      }, 2200);
+    }
+    function _pwNtfyConnected() { _pwSave({ ntfyConnected: true }); _pwGo(4); }
+    function _pwCopyTopic() {
+      const done = function() { _pw.msg = 'Tópico copiado!'; _pw.msgClass = 'pw-ok'; _pwRender(); };
+      if (navigator.clipboard) navigator.clipboard.writeText(_pw.topic).then(done, done); else done();
+    }
+    async function _pwSendTest() {
+      _pw.msg = 'Enviando...'; _pw.msgClass = ''; _pw.notArrived = false; _pwRender();
+      try {
+        const res = await fetch(API + '/api/push/test', { method: 'POST', headers: _pwAuth() });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'Erro ao enviar o teste');
+        _pw.test = d; _pw.msg = '';
+      } catch (e) { _pw.test = null; _pw.msg = e.message; _pw.msgClass = 'pw-bad'; }
+      _pwRender();
+    }
+    function _pwNotArrived() { _pw.notArrived = true; _pwRender(); }
+    function _pwFinish() { _pwSave({ done: true, step: 5 }); _pw.step = 5; _pwRender(); }
+    function _pwFinishGo() { _pwClose(false); if (typeof showAnuncioExpressScreen === 'function') showAnuncioExpressScreen(); }
+
+    // Voltou do app da loja / do ntfy: avança sozinho
+    document.addEventListener('visibilitychange', function() {
+      if (!document.getElementById('pwOverlay')) return;
+      if (document.visibilityState === 'hidden') { if (_pw.waiting === 'ntfy') _pw.hidden = true; return; }
+      if (_pw.waiting === 'store') { _pwSave({ ntfyInstalled: true }); _pwGo(3); }
+      else if (_pw.waiting === 'ntfy' && _pw.hidden) { _pwSave({ ntfyConnected: true }); _pwGo(4); }
+      else if (_pw.step === 0 && _pwStandalone()) { _pwAutoSkip().then(_pwRender); }
+    });
+
+    // Abre sozinho em aparelho novo (e a cada 3 dias se ainda não terminou)
+    function _pwMaybeAutoOpen() {
+      if (!SESSION || document.getElementById('pwOverlay')) return;
+      const stt = _pwState();
+      if (stt.done) return;
+      if (stt.dismissedAt && Date.now() - stt.dismissedAt < 3 * 86400000) return;
+      setTimeout(function() { if (!document.getElementById('pwOverlay')) openPushWizard(false); }, 1500);
+    }
+
+    // Tela Apps: mostra o tópico do ntfy (a caixa existia mas nunca era preenchida)
+    async function loadAppsNtfyTopic() {
+      const box = document.getElementById('appsNtfyTopic'), txt = document.getElementById('appsTopicText');
+      if (!box || !txt || !SESSION) return;
+      if (await _pwLoadTopic()) { txt.textContent = _pw.topic; box.style.display = 'block'; }
+    }
+    function copyAppsNtfyTopic() {
+      const t = (document.getElementById('appsTopicText') || {}).textContent || '';
+      if (t && navigator.clipboard) navigator.clipboard.writeText(t);
     }
 
     async function checkPushStatus() {

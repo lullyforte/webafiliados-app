@@ -1,5 +1,5 @@
-// WebAfiliados — Service Worker v1
-const CACHE_NAME = 'webafiliados-pwa-v1';
+// WebAfiliados — Service Worker v2
+const CACHE_NAME = 'webafiliados-pwa-v2';
 
 const ASSETS = [
   '/sw.js',
