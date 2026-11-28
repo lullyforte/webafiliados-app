@@ -2891,9 +2891,8 @@ function showSearchNowScreen() {
     let _pw = { step: 0, waiting: null, topic: null, server: null, test: null, msg: '', os: null };
 
     // ── OneSignal (canal extra, no lugar do ntfy quando o servidor tem as chaves) ──
-    // Usa OneSignal quando o servidor tem as chaves. Sem as chaves, o assistente cai no ntfy,
-    // com botões que abrem a loja certa de dentro do Afilia. O afiliado nunca vê aviso técnico.
-    function _pwOsMode() { return !!(_pw.os && _pw.os.enabled); }
+    // O assistente guia SEMPRE pelo OneSignal. O ntfy não é mais oferecido ao afiliado.
+    function _pwOsMode() { return true; }
     async function _pwRetryOs() { await _pwLoadOs(); _pwRender(); }
     async function _pwLoadOs() {
       try {
@@ -3090,7 +3089,7 @@ function showSearchNowScreen() {
           body += '<p class="pw-bad">As notificações estão bloqueadas.</p><ol><li>Toque no cadeado ao lado do endereço (ou segure o ícone do app) → <b>Permissões → Notificações → Permitir</b></li><li>Volte aqui e toque em Conectar</li></ol>';
         }
         if (_pw.os && _pw.os.enabled) body += btn('Conectar', '_pwDoOs()') + btn('Pular por enquanto', '_pwSkip(\'skipOs\')', true);
-        else body += btn('Tentar de novo', '_pwRetryOs()') + btn('Continuar', '_pwSkip(\'skipOs\')', true);
+        else body += '<p class="pw-warn">Estamos terminando de ativar os avisos no servidor. Toque em Tentar de novo em instantes.</p>' + btn('Tentar de novo', '_pwRetryOs()') + btn('Continuar sem avisos por enquanto', '_pwSkip(\'skipOs\')', true);
       } else if (s === 2) {
         body = '<h2>Instale o app de avisos</h2><p>Toque no botão: a loja abre direto no app certo (o ntfy, gratuito). Toque em <b>Instalar</b>, e depois <b>volte para o Afilia</b>. O assistente avança sozinho.</p>';
         if (ios || !android) body += btn('Abrir na App Store', '_pwStore(\'ios\')');
