@@ -2891,7 +2891,9 @@ function showSearchNowScreen() {
     let _pw = { step: 0, waiting: null, topic: null, server: null, test: null, msg: '', os: null };
 
     // ── OneSignal (canal extra, no lugar do ntfy quando o servidor tem as chaves) ──
-    function _pwOsMode() { return !!(_pw.os && _pw.os.enabled); }
+    // O assistente sempre guia pelo OneSignal. Se o servidor ainda não tem as chaves, o passo avisa.
+    function _pwOsMode() { return true; }
+    async function _pwRetryOs() { await _pwLoadOs(); _pwRender(); }
     async function _pwLoadOs() {
       try {
         const res = await fetch(API + '/api/push/onesignal-config', { headers: _pwAuth() });
@@ -3084,7 +3086,8 @@ function showSearchNowScreen() {
         if (Notification.permission === 'denied') {
           body += '<p class="pw-bad">As notificações estão bloqueadas.</p><ol><li>Toque no cadeado ao lado do endereço (ou segure o ícone do app) → <b>Permissões → Notificações → Permitir</b></li><li>Volte aqui e toque em Conectar</li></ol>';
         }
-        body += btn('Conectar', '_pwDoOs()') + btn('Pular por enquanto', '_pwSkip(\'skipOs\')', true);
+        if (_pw.os && _pw.os.enabled) body += btn('Conectar', '_pwDoOs()') + btn('Pular por enquanto', '_pwSkip(\'skipOs\')', true);
+        else body += '<p class="pw-warn">O OneSignal ainda não está ativado neste servidor. O administrador precisa criar o app no OneSignal e colocar ONESIGNAL_APP_ID e ONESIGNAL_API_KEY no Render.</p>' + btn('Tentar de novo', '_pwRetryOs()') + btn('Pular por enquanto', '_pwSkip(\'skipOs\')', true);
       } else if (s === 2) {
         body = '<h2>Instale o ntfy</h2><p>O ntfy é um app gratuito que entrega os avisos mesmo com o Afilia fechado. Instale e <b>volte aqui</b>: o assistente avança sozinho.</p>';
         if (ios || !android) body += btn('Abrir na App Store', '_pwStore(\'ios\')');
@@ -3149,6 +3152,7 @@ function showSearchNowScreen() {
       }
     }
     async function _pwDoOs() {
+      if (!(_pw.os && _pw.os.enabled)) { await _pwRetryOs(); return; }
       _pw.msg = 'Conectando...'; _pw.msgClass = ''; _pwRender();
       try { await _pwOsConnect(); _pwSave({ osConnected: true }); _pwGo(3); await _pwAutoSkip(); _pwRender(); }
       catch (e) {
