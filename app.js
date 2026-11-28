@@ -3020,8 +3020,9 @@ function showSearchNowScreen() {
       _pwInjectStyle();
       let ov = document.getElementById('pwOverlay');
       if (!ov) { ov = document.createElement('div'); ov.id = 'pwOverlay'; document.body.appendChild(ov); }
+      if (force) _pwSave({ skipInstall: false, skipPush: false, skipOs: false, osConnected: false });
       const stt = _pwState();
-      _pw.waiting = null; _pw.test = null; _pw.msg = '';
+      _pw.waiting = null; _pw.test = null; _pw.msg = ''; _pw.platform = (force ? null : stt.platform) || null;
       // Aberto pelo botão (force): refaz tudo, sem pular instalar/conectar o ntfy (ex.: ntfy reinstalado ou celular novo)
       _pw.redo = !!force;
       _pw.step = force ? 0 : (stt.step || 0);
@@ -3061,8 +3062,12 @@ function showSearchNowScreen() {
       const btn = function(label, fn, sec, dis) { return '<button class="pw-btn' + (sec ? ' sec' : '') + '"' + (dis ? ' disabled' : '') + ' onclick="' + fn + '">' + label + '</button>'; };
       const msg = _pw.msg ? '<p class="' + (_pw.msgClass || '') + '">' + _pw.msg + '</p>' : '';
 
-      if (s === 0) {
-        body = '<h2>Instale o Afilia no celular</h2>';
+      if (s === 0 && !_pw.platform && !_pwStandalone()) {
+        body = '<h2>Qual é o seu celular?</h2><p>O Afilia vai te guiar, aqui dentro, para instalar e ligar os avisos (OneSignal). Escolha o seu:</p>' +
+               btn('&#129302; Android', '_pwPick(\'android\')') + btn('&#127822; iPhone (iOS)', '_pwPick(\'ios\')');
+      } else if (s === 0) {
+        const ios = _pw.platform ? _pw.platform === 'ios' : _pwIsIOS(), android = _pw.platform ? _pw.platform === 'android' : _pwIsAndroid();
+        body = '<h2>' + (ios ? 'Instale o Afilia no iPhone' : 'Instale o Afilia no Android') + '</h2>';
         const shareSvg = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M12 3v12M8 7l4-4 4 4"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg>';
         if (ios) {
           body += '<p>Só falta colocar o Afilia na tela de início do iPhone. É rápido, siga os 3 passos:</p><ol><li>Toque no botão <b>Compartilhar</b> ' + shareSvg + ' (fica embaixo, no meio do Safari)</li><li>Role e toque em <b>Adicionar à Tela de Início</b></li><li>Toque em <b>Adicionar</b>, feche o Safari e <b>abra o Afilia pelo ícone novo</b>. O assistente continua sozinho.</li></ol>' +
@@ -3073,6 +3078,7 @@ function showSearchNowScreen() {
         } else {
           body += '<p>' + (android ? 'Toque no menu <b>&#8942;</b> (três pontinhos, no canto de cima do Chrome) e depois em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>). Depois abra o Afilia pelo ícone novo.' : 'No navegador, use a opção Instalar app / Adicionar à tela inicial.') + '</p>' + btn('Já instalei, continuar', '_pwSkip(\'skipInstall\')') + btn('Agora não, continuar', '_pwSkip(\'skipInstall\')', true);
         }
+        if (!_pwStandalone()) body += btn('Trocar de aparelho', '_pwPick(null)', true);
       } else if (s === 1) {
         body = '<h2>Ative os avisos</h2><p>Um toque pede a permissão e liga os avisos neste aparelho.</p>' + msg;
         if (!('PushManager' in window)) {
@@ -3134,6 +3140,7 @@ function showSearchNowScreen() {
         '<div class="pw-dots">' + dots + '</div>' + (s < 5 ? '<div class="pw-step">Passo ' + (pos + 1) + ' de ' + vis.length + ' · ' + vis[pos][1] + '</div>' : '') + body + '</div>';
     }
 
+    function _pwPick(p) { _pw.platform = p; _pwSave({ platform: p }); _pwRender(); }
     function _pwSkip(flag) { const o = {}; o[flag] = true; _pwSave(o); _pwGo(_pw.step + 1); _pwAutoSkip().then(_pwRender); }
     async function _pwInstall() {
       if (!_pwDeferredInstall) return;
