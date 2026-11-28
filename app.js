@@ -2928,7 +2928,9 @@ function showSearchNowScreen() {
       if (!ov) { ov = document.createElement('div'); ov.id = 'pwOverlay'; document.body.appendChild(ov); }
       const stt = _pwState();
       _pw.waiting = null; _pw.test = null; _pw.msg = '';
-      _pw.step = force && stt.done ? 0 : (stt.step || 0);
+      // Aberto pelo botão (force): refaz tudo, sem pular instalar/conectar o ntfy (ex.: ntfy reinstalado ou celular novo)
+      _pw.redo = !!force;
+      _pw.step = force ? 0 : (stt.step || 0);
       _pwRender();
       await _pwAutoSkip();
       _pwRender();
@@ -2940,8 +2942,8 @@ function showSearchNowScreen() {
       for (let guard = 0; guard < 6; guard++) {
         if (_pw.step === 0 && (_pwStandalone() || stt.skipInstall)) { _pw.step = 1; continue; }
         if (_pw.step === 1 && (await _pwPushDone() || stt.skipPush)) { _pw.step = 2; continue; }
-        if (_pw.step === 2 && stt.ntfyInstalled) { _pw.step = 3; continue; }
-        if (_pw.step === 3 && stt.ntfyConnected) { _pw.step = 4; continue; }
+        if (_pw.step === 2 && stt.ntfyInstalled && !_pw.redo) { _pw.step = 3; continue; }
+        if (_pw.step === 3 && stt.ntfyConnected && !_pw.redo) { _pw.step = 4; continue; }
         break;
       }
       _pwSave({ step: _pw.step });
