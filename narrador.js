@@ -27,6 +27,13 @@
     for (var i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
     return new Blob([u], { type: mime || 'audio/wav' });
   }
+  // Nome do arquivo = começo do texto da narração (sem acento, minúsculas, com hifens)
+  function nomeDoTexto(t) {
+    var base = String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).slice(0, 5).join('-');
+    if (base.length > 40) base = base.slice(0, 40).replace(/-[^-]*$/, '') || base.slice(0, 40);
+    return base || 'narracao';
+  }
   function fmtDur(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
 
   // ── estilo da tela ────────────────────────────────────────────────────────
@@ -209,10 +216,11 @@
       .then(function (d) {
         var blob = b64ToBlob(d.audio, d.mime);
         var ext = d.ext || (/mpeg|mp3/i.test(d.mime || '') ? 'mp3' : 'wav');
-        var stamp = new Date(); var name = 'narracao-' + S.voice.toLowerCase() + '-' + ('0' + stamp.getHours()).slice(-2) + ('0' + stamp.getMinutes()).slice(-2) + '.' + ext;
+        var stamp = new Date(); var baseName = nomeDoTexto(text), name = baseName + '.' + ext, k = 2;
+        while (S.history.some(function (h) { return h.name === name; })) { name = baseName + '-' + k + '.' + ext; k++; }
         var item = { url: URL.createObjectURL(blob), blob: blob, name: name, ext: ext, mime: blob.type || (ext === 'mp3' ? 'audio/mpeg' : 'audio/wav'), dur: d.durationSec, when: stamp, preview: text.slice(0, 40) };
         S.history.unshift(item); S.history = S.history.slice(0, 5);
-        msg('Pronta! Duração ' + fmtDur(d.durationSec) + '.', 'ok');
+        msg('Pronta! Duração ' + fmtDur(d.durationSec) + ' · ' + ext.toUpperCase() + '.', 'ok');
         renderResult(item); renderHistory();
       })
       .catch(function (e) { msg(e.message || 'Erro ao gerar a narração', 'bad'); })
