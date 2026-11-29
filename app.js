@@ -1210,6 +1210,7 @@
       document.getElementById('bottomNav').style.display = 'flex';
       document.getElementById('headerActions').style.display = 'flex';
       setActiveNav(null);
+      loadAppsNtfyTopic();
     }
 
     let _currentSubAccountId = null;
@@ -2004,27 +2005,6 @@ function showSearchNowScreen() {
       ['Finalizando', 'Salvando e avisando você...']
     ];
 
-    // Mostra o prompt pronto na própria tela (não depende do aviso chegar no celular).
-    function waShowPrompt(st, prompt, narration) {
-      if (!st || !prompt) return;
-      const old = document.getElementById(st.id + 'Prompt'); if (old) old.remove();
-      const box = document.createElement('div');
-      box.id = st.id + 'Prompt';
-      box.style.cssText = 'margin-top:12px;';
-      const ta = document.createElement('textarea');
-      ta.readOnly = true; ta.value = prompt; ta.rows = 8;
-      ta.style.cssText = 'width:100%;box-sizing:border-box;border-radius:10px;padding:10px;font-size:0.85rem;background:#1a1a1a;color:#fff;border:1px solid #333;';
-      const b = document.createElement('button');
-      b.className = 'btn'; b.style.cssText = 'margin-top:8px;width:100%;'; b.textContent = 'Copiar prompt';
-      b.onclick = function() {
-        const done = function() { b.textContent = 'Copiado!'; setTimeout(function() { b.textContent = 'Copiar prompt'; }, 2000); };
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, function() { ta.select(); document.execCommand('copy'); done(); });
-        else { ta.select(); document.execCommand('copy'); done(); }
-      };
-      box.appendChild(ta); box.appendChild(b);
-      st.parentNode.insertBefore(box, st.nextSibling);
-    }
-
     async function doLinkAnuncio() {
       const input = document.getElementById('linkAnuncioInput');
       const btn = document.getElementById('linkAnuncioBtnSubmit');
@@ -2047,8 +2027,8 @@ function showSearchNowScreen() {
         if (!res.ok) throw new Error(data.error || 'Erro ao processar link');
         input.value = '';
         try { localStorage.removeItem('wa_draft_link'); } catch(e) {}
-        const okMsg = 'Produto "' + data.product.name.substring(0, 50) + '" encontrado! O prompt está logo abaixo.';
-        waProgFinish('link', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; waShowPrompt(st, data.videoPrompt, data.narration); });
+        const okMsg = 'Produto "' + data.product.name.substring(0, 50) + '" encontrado! Confira o push que acabou de chegar.';
+        waProgFinish('link', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; });
       } catch(e) {
         waProgFinish('link', false);
         showStatus(st, '' + e.message, 'err'); st.style.display = '';
@@ -2081,8 +2061,8 @@ function showSearchNowScreen() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Erro ao processar anúncio');
         fileInput.value = '';
-        const okMsg = 'Produto "' + data.productNameDetected + '" pinçado! O prompt está logo abaixo.';
-        waProgFinish('print', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; waShowPrompt(st, data.videoPrompt, data.narration); });
+        const okMsg = 'Produto "' + data.productNameDetected + '" pinçado! Confira o push que acabou de chegar.';
+        waProgFinish('print', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; });
       } catch(e) {
         waProgFinish('print', false);
         showStatus(st, '' + e.message, 'err'); st.style.display = '';
@@ -2908,60 +2888,7 @@ function showSearchNowScreen() {
       ios: 'https://apps.apple.com/app/ntfy/id1625396347'
     };
     let _pwDeferredInstall = null;
-    let _pw = { step: 0, waiting: null, topic: null, server: null, test: null, msg: '', os: null };
-
-    // ── OneSignal (canal extra, no lugar do ntfy quando o servidor tem as chaves) ──
-    // O assistente guia SEMPRE pelo OneSignal. O ntfy não é mais oferecido ao afiliado.
-    function _pwOsMode() { return true; }
-    async function _pwRetryOs() { await _pwLoadOs(); _pwRender(); }
-    async function _pwLoadOs() {
-      try {
-        const res = await fetch(API + '/api/push/onesignal-config', { headers: _pwAuth() });
-        const d = await res.json();
-        _pw.os = (res.ok && d && d.enabled && d.appId && d.externalId) ? d : null;
-      } catch (e) { _pw.os = null; }
-    }
-    // Carrega o SDK e inicia uma vez. O worker do OneSignal fica numa pasta própria,
-    // para não brigar com o sw.js do Afilia (e o app roda numa subpasta do GitHub Pages).
-    function _pwOsInit() {
-      if (_pw.osReady) return _pw.osReady;
-      _pw.osReady = new Promise(function(resolve, reject) {
-        const fail = function(e) { _pw.osReady = null; reject(e); };
-        const timer = setTimeout(function() { fail(new Error('OS_TIMEOUT')); }, 20000);
-        window.OneSignalDeferred = window.OneSignalDeferred || [];
-        window.OneSignalDeferred.push(async function(OneSignal) {
-          try {
-            const base = location.pathname.replace(/[^/]*$/, '');
-            await OneSignal.init({
-              appId: _pw.os.appId,
-              serviceWorkerPath: base + 'push/onesignal/OneSignalSDKWorker.js',
-              serviceWorkerParam: { scope: base + 'push/onesignal/' }
-            });
-            clearTimeout(timer); resolve(OneSignal);
-          } catch (e) { clearTimeout(timer); fail(e); }
-        });
-        if (!document.getElementById('osSdkScript')) {
-          const sc = document.createElement('script');
-          sc.id = 'osSdkScript'; sc.defer = true;
-          sc.src = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
-          sc.onerror = function() { clearTimeout(timer); fail(new Error('OS_SDK')); };
-          document.head.appendChild(sc);
-        }
-      });
-      return _pw.osReady;
-    }
-    async function _pwOsConnect() {
-      const OneSignal = await _pwOsInit();
-      await OneSignal.Notifications.requestPermission();
-      if (!OneSignal.Notifications.permission) throw new Error('PERM_denied');
-      await OneSignal.login(_pw.os.externalId);
-      await OneSignal.User.PushSubscription.optIn();
-      for (let i = 0; i < 24; i++) {
-        if (OneSignal.User.PushSubscription.id) return;
-        await new Promise(function(r) { setTimeout(r, 500); });
-      }
-      throw new Error('OS_NOSUB');
-    }
+    let _pw = { step: 0, waiting: null, topic: null, server: null, test: null, msg: '' };
 
     window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); _pwDeferredInstall = e; if (document.getElementById('pwOverlay')) _pwRender(); });
     window.addEventListener('appinstalled', function() { _pwDeferredInstall = null; });
@@ -3041,13 +2968,11 @@ function showSearchNowScreen() {
       _pwInjectStyle();
       let ov = document.getElementById('pwOverlay');
       if (!ov) { ov = document.createElement('div'); ov.id = 'pwOverlay'; document.body.appendChild(ov); }
-      if (force) _pwSave({ skipInstall: false, skipPush: false, skipOs: false, osConnected: false });
       const stt = _pwState();
-      _pw.waiting = null; _pw.test = null; _pw.msg = ''; _pw.platform = (force ? null : stt.platform) || null;
+      _pw.waiting = null; _pw.test = null; _pw.msg = '';
       // Aberto pelo botão (force): refaz tudo, sem pular instalar/conectar o ntfy (ex.: ntfy reinstalado ou celular novo)
       _pw.redo = !!force;
       _pw.step = force ? 0 : (stt.step || 0);
-      await _pwLoadOs();
       _pwRender();
       await _pwAutoSkip();
       _pwRender();
@@ -3059,8 +2984,6 @@ function showSearchNowScreen() {
       for (let guard = 0; guard < 6; guard++) {
         if (_pw.step === 0 && (_pwStandalone() || stt.skipInstall)) { _pw.step = 1; continue; }
         if (_pw.step === 1 && (await _pwPushDone() || stt.skipPush)) { _pw.step = 2; continue; }
-        if (_pwOsMode() && _pw.step === 2 && stt.osConnected && !_pw.redo) { _pw.step = 3; continue; }
-        if (_pwOsMode() && _pw.step === 3) { _pw.step = 4; continue; }
         if (_pw.step === 2 && stt.ntfyInstalled && !_pw.redo) { _pw.step = 3; continue; }
         if (_pw.step === 3 && stt.ntfyConnected && !_pw.redo) { _pw.step = 4; continue; }
         break;
@@ -3076,48 +2999,32 @@ function showSearchNowScreen() {
 
     function _pwRender() {
       const ov = document.getElementById('pwOverlay'); if (!ov) return;
-      if (_pwOsMode() && _pw.step === 3) _pw.step = 4;
       const s = _pw.step, ios = _pwIsIOS(), android = _pwIsAndroid();
-      const osm = _pwOsMode(), alt = osm ? 'OneSignal' : 'ntfy';
       let body = '';
       const btn = function(label, fn, sec, dis) { return '<button class="pw-btn' + (sec ? ' sec' : '') + '"' + (dis ? ' disabled' : '') + ' onclick="' + fn + '">' + label + '</button>'; };
       const msg = _pw.msg ? '<p class="' + (_pw.msgClass || '') + '">' + _pw.msg + '</p>' : '';
 
-      if (s === 0 && !_pw.platform && !_pwStandalone()) {
-        body = '<h2>Qual é o seu celular?</h2><p>O Afilia vai te guiar, aqui dentro, para instalar e ligar os avisos (OneSignal). Escolha o seu:</p>' +
-               btn('&#129302; Android', '_pwPick(\'android\')') + btn('&#127822; iPhone (iOS)', '_pwPick(\'ios\')');
-      } else if (s === 0) {
-        const ios = _pw.platform ? _pw.platform === 'ios' : _pwIsIOS(), android = _pw.platform ? _pw.platform === 'android' : _pwIsAndroid();
-        body = '<h2>' + (ios ? 'Instale o Afilia no iPhone' : 'Instale o Afilia no Android') + '</h2>';
-        const shareSvg = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M12 3v12M8 7l4-4 4 4"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg>';
+      if (s === 0) {
+        body = '<h2>Instale o Afilia no celular</h2>';
         if (ios) {
-          body += '<p>Só falta colocar o Afilia na tela de início do iPhone. É rápido, siga os 3 passos:</p><ol><li>Toque no botão <b>Compartilhar</b> ' + shareSvg + ' (fica embaixo, no meio do Safari)</li><li>Role e toque em <b>Adicionar à Tela de Início</b></li><li>Toque em <b>Adicionar</b>, feche o Safari e <b>abra o Afilia pelo ícone novo</b>. O assistente continua sozinho.</li></ol>' +
-                  '<div style="text-align:center;font-size:2rem;animation:pwBounce 1s infinite;">&#11015;&#65039;</div><style>@keyframes pwBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}</style>' +
-                  btn('Pular (usar só o ' + alt + ')', '_pwSkip(\'skipInstall\')', true);
+          body += '<p>No iPhone, os avisos só funcionam com o Afilia na tela de início:</p><ol><li>Toque em <b>Compartilhar</b> (quadrado com seta, embaixo no Safari)</li><li>Escolha <b>Adicionar à Tela de Início</b></li><li>Feche o Safari e <b>abra o Afilia pelo ícone</b>. O assistente continua daqui.</li></ol>' +
+                  btn('Pular (usar só o ntfy)', '_pwSkip(\'skipInstall\')', true);
         } else if (_pwDeferredInstall) {
-          body += '<p>Toque no botão e o Afilia vira um app no seu celular. Sem loja, sem procurar nada.</p>' + btn('Instalar o Afilia agora', '_pwInstall()') + btn('Agora não, continuar', '_pwSkip(\'skipInstall\')', true);
+          body += '<p>Instalando, o Afilia abre como um app e recebe os avisos com mais confiança.</p>' + btn('Instalar o Afilia', '_pwInstall()') + btn('Agora não, continuar', '_pwSkip(\'skipInstall\')', true);
         } else {
-          body += '<p>' + (android ? 'Toque no menu <b>&#8942;</b> (três pontinhos, no canto de cima do Chrome) e depois em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>). Depois abra o Afilia pelo ícone novo.' : 'No navegador, use a opção Instalar app / Adicionar à tela inicial.') + '</p>' + btn('Já instalei, continuar', '_pwSkip(\'skipInstall\')') + btn('Agora não, continuar', '_pwSkip(\'skipInstall\')', true);
+          body += '<p>' + (android ? 'No Chrome, toque no menu <b>⋮</b> e escolha <b>Instalar app</b> (ou Adicionar à tela inicial).' : 'No navegador, use a opção Instalar app / Adicionar à tela inicial.') + ' Se já instalou, abra pelo ícone.</p>' + btn('Continuar', '_pwSkip(\'skipInstall\')');
         }
-        if (!_pwStandalone()) body += btn('Trocar de aparelho', '_pwPick(null)', true);
       } else if (s === 1) {
         body = '<h2>Ative os avisos</h2><p>Um toque pede a permissão e liga os avisos neste aparelho.</p>' + msg;
         if (!('PushManager' in window)) {
-          body += '<p class="pw-warn">Este navegador não aceita avisos do site' + (ios ? ' (no iPhone, só pelo ícone na tela de início)' : '') + '. Você ainda pode receber pelo ' + alt + '.</p>' + btn('Continuar só com ' + alt, '_pwSkip(\'skipPush\')');
+          body += '<p class="pw-warn">Este navegador não aceita avisos do site' + (ios ? ' (no iPhone, só pelo ícone na tela de início)' : '') + '. Você ainda pode receber pelo ntfy.</p>' + btn('Continuar só com ntfy', '_pwSkip(\'skipPush\')');
         } else if (Notification.permission === 'denied') {
           body += '<p class="pw-bad">As notificações estão bloqueadas.</p><ol><li>' + (ios ? 'Abra <b>Ajustes → Notificações → Afilia</b> e permita' : 'Toque no cadeado ao lado do endereço (ou segure o ícone do app) → <b>Permissões → Notificações → Permitir</b>') + '</li><li>Volte aqui e toque em tentar de novo</li></ol>' + btn('Tentar de novo', '_pwDoPush()') + btn('Pular por enquanto', '_pwSkip(\'skipPush\')', true);
         } else {
-          body += btn('Ativar avisos', '_pwDoPush()') + btn('Pular (usar só o ' + alt + ')', '_pwSkip(\'skipPush\')', true);
+          body += btn('Ativar avisos', '_pwDoPush()') + btn('Pular (usar só o ntfy)', '_pwSkip(\'skipPush\')', true);
         }
-      } else if (s === 2 && osm) {
-        body = '<h2>Conecte o OneSignal</h2><p>Um toque liga este aparelho ao seu cadastro. Não precisa instalar nada: ele usa o próprio navegador.</p>' + msg;
-        if (Notification.permission === 'denied') {
-          body += '<p class="pw-bad">As notificações estão bloqueadas.</p><ol><li>Toque no cadeado ao lado do endereço (ou segure o ícone do app) → <b>Permissões → Notificações → Permitir</b></li><li>Volte aqui e toque em Conectar</li></ol>';
-        }
-        if (_pw.os && _pw.os.enabled) body += btn('Conectar', '_pwDoOs()') + btn('Pular por enquanto', '_pwSkip(\'skipOs\')', true);
-        else body += '<p class="pw-warn">Estamos terminando de ativar os avisos no servidor. Toque em Tentar de novo em instantes.</p>' + btn('Tentar de novo', '_pwRetryOs()') + btn('Continuar sem avisos por enquanto', '_pwSkip(\'skipOs\')', true);
       } else if (s === 2) {
-        body = '<h2>Instale o app de avisos</h2><p>Toque no botão: a loja abre direto no app certo (o ntfy, gratuito). Toque em <b>Instalar</b>, e depois <b>volte para o Afilia</b>. O assistente avança sozinho.</p>';
+        body = '<h2>Instale o ntfy</h2><p>O ntfy é um app gratuito que entrega os avisos mesmo com o Afilia fechado. Instale e <b>volte aqui</b>: o assistente avança sozinho.</p>';
         if (ios || !android) body += btn('Abrir na App Store', '_pwStore(\'ios\')');
         if (android || !ios) body += btn('Abrir na Play Store', '_pwStore(\'android\')');
         body += btn('Já tenho o ntfy instalado', '_pwNtfyInstalled()', true);
@@ -3131,18 +3038,18 @@ function showSearchNowScreen() {
                   '<p style="font-size:.85rem;">Se preferir, copie o tópico e cole no ntfy (botão +):</p><div class="pw-box">' + _pw.topic + '</div>' + btn('Copiar tópico', '_pwCopyTopic()', true) + btn('Já conectei', '_pwNtfyConnected()', true) + btn('Voltar e instalar o ntfy', '_pwGo(2)', true);
         }
       } else if (s === 4) {
-        body = '<h2>Teste</h2><p>Vamos mandar um aviso de teste pelos dois caminhos.' + (osm ? ' Pode chegar um aviso de cada.' : '') + '</p>';
+        body = '<h2>Teste</h2><p>Vamos mandar um aviso de teste pelos dois caminhos.</p>';
         const t = _pw.test;
         if (t) {
           const v = t.vapid.subscriptions === 0 ? '<span class="pw-bad">sem inscrição neste aparelho</span>' : (t.vapid.sent ? '<span class="pw-ok">enviado</span>' : '<span class="pw-bad">falhou ao enviar</span>');
           const n = !t.ntfy.configured ? '<span class="pw-bad">sem tópico</span>' : (t.ntfy.sent ? '<span class="pw-ok">enviado</span>' : '<span class="pw-bad">falhou ao enviar</span>' + (t.ntfy.error ? '<br><span style="font-size:.8rem;opacity:.8;">' + String(t.ntfy.error).replace(/[<>&]/g, '') + '</span>' : ''));
-          const o = !(t.onesignal && t.onesignal.configured) ? '<span class="pw-bad">não configurado</span>' : (t.onesignal.sent ? '<span class="pw-ok">enviado</span>' : '<span class="pw-bad">falhou ao enviar</span>' + (t.onesignal.error ? '<br><span style="font-size:.8rem;opacity:.8;">' + String(t.onesignal.error).replace(/[<>&]/g, '') + '</span>' : ''));
-          body += '<div class="pw-box">Navegador: ' + v + '<br>' + (osm ? 'OneSignal: ' + o : 'ntfy: ' + n) + '</div>' + msg;
+          body += '<div class="pw-box">Navegador: ' + v + '<br>ntfy: ' + n + '</div>' + msg;
+          if (t.ntfy.quota) body += '<p class="pw-warn">O canal ntfy está no limite de hoje e volta depois. Os avisos do navegador continuam funcionando.</p>';
           if (_pw.notArrived) {
             const tips = [];
             if (t.vapid.subscriptions === 0) tips.push('Navegador: volte ao passo de avisos e ative de novo.');
             else tips.push(ios ? 'Navegador: em <b>Ajustes → Notificações → Afilia</b>, permita, e desligue o modo Foco.' : 'Navegador: em <b>Configurações → Apps → Chrome (ou Afilia) → Notificações</b> permita, e em <b>Bateria</b> deixe sem restrição.');
-            tips.push(osm ? 'OneSignal: volte ao passo de conexão, toque em Conectar e permita as notificações. No Android, deixe a bateria do Chrome sem restrição.' : 'ntfy: abra o app e confira se o tópico aparece na lista. No Android, deixe a bateria do ntfy sem restrição.');
+            tips.push('ntfy: abra o app e confira se o tópico aparece na lista. No Android, deixe a bateria do ntfy sem restrição.');
             body += '<p class="pw-warn">Dicas:</p><ol><li>' + tips.join('</li><li>') + '</li></ol>' + btn('Enviar de novo', '_pwSendTest()') + btn('Voltar ao passo de avisos', '_pwGo(1)', true);
           } else {
             body += '<p>Chegou alguma notificação?</p>' + btn('Chegou ✅', '_pwFinish()') + btn('Não chegou', '_pwNotArrived()', true);
@@ -3154,14 +3061,11 @@ function showSearchNowScreen() {
         body = '<h2>Tudo pronto! 🎉</h2><p>Quando seu prompt ou vídeo ficar pronto, você será avisado.</p>' + btn('Criar anúncio', '_pwFinishGo()') + btn('Fechar', '_pwClose(false)', true);
       }
 
-      const vis = osm ? [[0, 'Aparelho'], [1, 'Avisos'], [2, 'Conectar OneSignal'], [4, 'Teste']] : [[0, 'Aparelho'], [1, 'Avisos'], [2, 'Instalar ntfy'], [3, 'Conectar ntfy'], [4, 'Teste']];
-      const pos = s >= 5 ? vis.length : vis.findIndex(function(v) { return v[0] === s; });
-      const dots = vis.map(function(_, i) { return '<div class="pw-dot' + (i < pos ? ' done' : (i === pos ? ' active' : '')) + '"></div>'; }).join('');
+      const dots = PW_STEPS.map(function(_, i) { return '<div class="pw-dot' + (i < s ? ' done' : (i === s ? ' active' : '')) + '"></div>'; }).join('');
       ov.innerHTML = '<div class="pw-card"><div class="pw-top"><span class="pw-title">Notificações</span><button class="pw-x" onclick="_pwClose(true)" aria-label="Fechar">×</button></div>' +
-        '<div class="pw-dots">' + dots + '</div>' + (s < 5 ? '<div class="pw-step">Passo ' + (pos + 1) + ' de ' + vis.length + ' · ' + vis[pos][1] + '</div>' : '') + body + '</div>';
+        '<div class="pw-dots">' + dots + '</div>' + (s < 5 ? '<div class="pw-step">Passo ' + (s + 1) + ' de ' + PW_STEPS.length + ' · ' + PW_STEPS[s] + '</div>' : '') + body + '</div>';
     }
 
-    function _pwPick(p) { _pw.platform = p; _pwSave({ platform: p }); _pwRender(); }
     function _pwSkip(flag) { const o = {}; o[flag] = true; _pwSave(o); _pwGo(_pw.step + 1); _pwAutoSkip().then(_pwRender); }
     async function _pwInstall() {
       if (!_pwDeferredInstall) return;
@@ -3177,19 +3081,6 @@ function showSearchNowScreen() {
         else if (e.message === 'PERM_denied') _pw.msg = 'Permissão bloqueada.';
         else if (e.message.indexOf('PERM_') === 0) _pw.msg = 'Você não permitiu. Toque em Ativar avisos e escolha Permitir.';
         else _pw.msg = e.message;
-        _pw.msgClass = 'pw-bad'; _pwRender();
-      }
-    }
-    async function _pwDoOs() {
-      if (!(_pw.os && _pw.os.enabled)) { await _pwRetryOs(); return; }
-      _pw.msg = 'Conectando...'; _pw.msgClass = ''; _pwRender();
-      try { await _pwOsConnect(); _pwSave({ osConnected: true }); _pwGo(3); await _pwAutoSkip(); _pwRender(); }
-      catch (e) {
-        const m = e && e.message;
-        if (m === 'PERM_denied' || (m && m.indexOf('PERM_') === 0)) _pw.msg = 'Você não permitiu as notificações. Toque em Conectar e escolha Permitir.';
-        else if (m === 'OS_TIMEOUT' || m === 'OS_SDK') _pw.msg = 'Não consegui carregar o OneSignal agora. Verifique a internet e tente de novo.';
-        else if (m === 'OS_NOSUB') _pw.msg = 'O aparelho não terminou de se inscrever. Tente de novo em alguns segundos.';
-        else _pw.msg = 'Não deu para conectar agora. Tente de novo. (' + String(m || 'erro').slice(0, 80).replace(/[<>&]/g, '') + ')';
         _pw.msgClass = 'pw-bad'; _pwRender();
       }
     }
