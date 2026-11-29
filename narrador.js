@@ -27,6 +27,45 @@
     for (var i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
     return new Blob([u], { type: mime || 'audio/wav' });
   }
+  // ==MP3 BEGIN== Se o servidor mandar WAV, o app converte para MP3 aqui no celular.
+  function loadLame() {
+    if (window.lamejs && window.lamejs.Mp3Encoder) return Promise.resolve(true);
+    return new Promise(function (res) {
+      var sc = document.createElement('script'); sc.src = 'lame.min.js?v=20261129c';
+      sc.onload = function () { res(!!(window.lamejs && window.lamejs.Mp3Encoder)); };
+      sc.onerror = function () { res(false); };
+      document.head.appendChild(sc);
+    });
+  }
+  function wavBlobToMp3(blob) {
+    return Promise.all([blob.arrayBuffer(), loadLame()]).then(function (r) {
+      var buf = r[0]; if (!r[1] || buf.byteLength < 44) return null;
+      var dv = new DataView(buf);
+      if (dv.getUint32(0, false) !== 0x52494646) return null; // 'RIFF'
+      var off = 12, fmt = null, dataOff = -1, dataLen = 0;
+      while (off + 8 <= buf.byteLength) {
+        var id = dv.getUint32(off, false), size = dv.getUint32(off + 4, true);
+        if (id === 0x666d7420) { fmt = { ch: dv.getUint16(off + 10, true), sr: dv.getUint32(off + 12, true), bits: dv.getUint16(off + 22, true) }; }
+        else if (id === 0x64617461) { dataOff = off + 8; dataLen = Math.min(size, buf.byteLength - dataOff); break; }
+        off += 8 + size + (size % 2);
+      }
+      if (!fmt || dataOff < 0 || fmt.bits !== 16 || fmt.ch !== 1) return null;
+      var pcm = new Int16Array(buf.slice(dataOff, dataOff + dataLen - (dataLen % 2)));
+      var enc = new window.lamejs.Mp3Encoder(1, fmt.sr, 128), parts = [], BLOCK = 1152, i = 0;
+      return new Promise(function (resolve, reject) {
+        (function step() {
+          try {
+            var end = Math.min(i + BLOCK * 200, pcm.length); // cede o controle a cada ~14 s de áudio
+            for (; i < end; i += BLOCK) { var b = enc.encodeBuffer(pcm.subarray(i, Math.min(i + BLOCK, pcm.length))); if (b.length) parts.push(new Uint8Array(b)); }
+            if (i < pcm.length) return setTimeout(step, 0);
+            var t = enc.flush(); if (t.length) parts.push(new Uint8Array(t));
+            resolve(parts.length ? new Blob(parts, { type: 'audio/mpeg' }) : null);
+          } catch (e) { reject(e); }
+        })();
+      });
+    });
+  }
+  // ==MP3 END==
   // Nome do arquivo = começo do texto da narração (sem acento, minúsculas, com hifens)
   function nomeDoTexto(t) {
     var base = String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -216,6 +255,14 @@
       .then(function (d) {
         var blob = b64ToBlob(d.audio, d.mime);
         var ext = d.ext || (/mpeg|mp3/i.test(d.mime || '') ? 'mp3' : 'wav');
+        if (ext !== 'wav') return { d: d, blob: blob, ext: ext };
+        msg('Convertendo para MP3...', 'dim');
+        return wavBlobToMp3(blob).catch(function () { return null; }).then(function (mp3) {
+          return mp3 ? { d: d, blob: mp3, ext: 'mp3' } : { d: d, blob: blob, ext: 'wav' };
+        });
+      })
+      .then(function (r) {
+        var d = r.d, blob = r.blob, ext = r.ext;
         var stamp = new Date(); var baseName = nomeDoTexto(text), name = baseName + '.' + ext, k = 2;
         while (S.history.some(function (h) { return h.name === name; })) { name = baseName + '-' + k + '.' + ext; k++; }
         var item = { url: URL.createObjectURL(blob), blob: blob, name: name, ext: ext, mime: blob.type || (ext === 'mp3' ? 'audio/mpeg' : 'audio/wav'), dur: d.durationSec, when: stamp, preview: text.slice(0, 40) };
