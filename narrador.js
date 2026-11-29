@@ -66,6 +66,66 @@
     });
   }
   // ==MP3 END==
+  // ==EXTRACT BEGIN== Extrai o áudio de um vídeo (tudo no aparelho) e entrega em MP3.
+  function decodeAudioFile(buf) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return Promise.reject(new Error('NO_AUDIOCONTEXT'));
+    var ctx = new AC();
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      function ok(ab) { if (done) return; done = true; try { ctx.close(); } catch (e) {} resolve(ab); }
+      function bad(err) { if (done) return; done = true; try { ctx.close(); } catch (e) {} reject(err || new Error('DECODE')); }
+      try {
+        var pr = ctx.decodeAudioData(buf, ok, bad); // aceita as duas formas (Safari antigo usa callback)
+        if (pr && pr.then) pr.then(ok, bad);
+      } catch (e) { bad(e); }
+    });
+  }
+  function toInt16(f32, peakRef) {
+    var out = new Int16Array(f32.length), pk = peakRef.v;
+    for (var i = 0; i < f32.length; i++) {
+      var x = f32[i]; if (x > 1) x = 1; else if (x < -1) x = -1;
+      var a = x < 0 ? -x : x; if (a > pk) pk = a;
+      out[i] = x < 0 ? x * 32768 : x * 32767;
+    }
+    peakRef.v = pk; return out;
+  }
+  function audioBufferToMp3(ab, onProgress) {
+    return loadLame().then(function (ready) {
+      if (!ready) throw new Error('NO_LAME');
+      var ch = Math.min(ab.numberOfChannels, 2), sr = ab.sampleRate, peak = { v: 0 };
+      var L = toInt16(ab.getChannelData(0), peak), R = ch === 2 ? toInt16(ab.getChannelData(1), peak) : null;
+      var enc = new window.lamejs.Mp3Encoder(ch, sr, 128), parts = [], BLOCK = 1152, i = 0, total = L.length;
+      return new Promise(function (resolve, reject) {
+        (function step() {
+          try {
+            var end = Math.min(i + BLOCK * 150, total);
+            for (; i < end; i += BLOCK) {
+              var l = L.subarray(i, Math.min(i + BLOCK, total));
+              var b = ch === 2 ? enc.encodeBuffer(l, R.subarray(i, Math.min(i + BLOCK, total))) : enc.encodeBuffer(l);
+              if (b.length) parts.push(new Uint8Array(b));
+            }
+            if (onProgress) onProgress(Math.min(100, Math.round(i / total * 100)));
+            if (i < total) return setTimeout(step, 0);
+            var t = enc.flush(); if (t.length) parts.push(new Uint8Array(t));
+            if (!parts.length) return reject(new Error('EMPTY'));
+            resolve({ blob: new Blob(parts, { type: 'audio/mpeg' }), duration: ab.duration || total / sr, channels: ch, silent: peak.v < 0.0005 });
+          } catch (e) { reject(e); }
+        })();
+      });
+    });
+  }
+  function extractAudioFromFile(file, onStage, onProgress) {
+    if (onStage) onStage('read');
+    return file.arrayBuffer().then(function (buf) {
+      if (onStage) onStage('decode');
+      return decodeAudioFile(buf);
+    }).then(function (ab) {
+      if (onStage) onStage('encode');
+      return audioBufferToMp3(ab, onProgress);
+    });
+  }
+  // ==EXTRACT END==
   // Nome do arquivo = começo do texto da narração (sem acento, minúsculas, com hifens)
   function nomeDoTexto(t) {
     var base = String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -101,6 +161,8 @@
       '#narradorSection audio{width:100%;margin-top:6px;}' +
       '#narradorSection .nar-msg{font-size:.88rem;margin-top:10px;line-height:1.4;}' +
       '#narradorSection .nar-bad{color:#f44336;}#narradorSection .nar-dim{color:rgba(255,255,255,.55);}#narradorSection .nar-ok{color:#4caf50;}' +
+      '#narradorSection .nar-bar{height:8px;border-radius:99px;background:#2a2a2a;overflow:hidden;margin-top:12px;}#narradorSection .nar-bar i{display:block;height:100%;width:0;background:#ff1d1d;transition:width .2s;}' +
+      '#narradorSection .nar-file{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden;}' +
       '#narradorSection .nar-hist{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid rgba(255,255,255,.06);font-size:.82rem;color:rgba(255,255,255,.7);}' +
       '#narradorSection .nar-hist a,#narradorSection .nar-hist button{color:#ff6b6b;background:none;border:none;font-size:.82rem;cursor:pointer;text-decoration:underline;padding:0;}';
     document.head.appendChild(st);
@@ -119,6 +181,15 @@
         '<span class="inner-header-title">Edição de vídeos</span>' +
       '</div>' +
       '<div class="shell" style="margin-top:12px;padding-bottom:110px;">' +
+        '<div class="nar-card">' +
+          '<p class="nar-h">Extrair áudio do vídeo</p>' +
+          '<p class="nar-sub">Escolha um vídeo do celular e receba só o áudio em MP3. O vídeo não sai do seu aparelho.</p>' +
+          '<input type="file" id="exaFile" class="nar-file" accept="video/*">' +
+          '<label class="nar-btn" id="exaPick" for="exaFile" style="margin-top:0;">Escolher vídeo</label>' +
+          '<div class="nar-bar" id="exaBar" style="display:none;"><i id="exaBarI"></i></div>' +
+          '<div id="exaMsg" class="nar-msg"></div>' +
+          '<div id="exaResult"></div>' +
+        '</div>' +
         '<div class="nar-card">' +
           '<p class="nar-h">Narração</p>' +
           '<p class="nar-sub">Escreva ou cole o texto, escolha a voz e o tom. O áudio sai pronto para colocar por cima dos vídeos na sua edição.</p>' +
@@ -159,9 +230,50 @@
     return sec;
   }
 
+  // ── extrair áudio: tela ────────────────────────────────────────────────
+  function exaMsg(t, kind) { var m = $('exaMsg'); m.className = 'nar-msg' + (kind ? ' nar-' + kind : ''); m.textContent = t || ''; }
+  function exaBar(p) { var b = $('exaBar'); if (p === null) { b.style.display = 'none'; return; } b.style.display = 'block'; $('exaBarI').style.width = p + '%'; }
+  function fmtSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function onVideoPicked(ev) {
+    var input = ev.target, file = input.files && input.files[0];
+    input.value = ''; // permite escolher o mesmo vídeo de novo
+    if (!file || S.exaBusy) return;
+    S.exaBusy = true; $('exaResult').innerHTML = '';
+    $('exaPick').style.opacity = '.5'; $('exaPick').style.pointerEvents = 'none';
+    var tmo = null;
+    exaBar(5); exaMsg('Lendo "' + file.name + '" (' + fmtSize(file.size) + ')...', 'dim');
+    extractAudioFromFile(file, function (stage) {
+      if (stage === 'decode') { exaBar(25); exaMsg('Extraindo o áudio do vídeo... (pode levar alguns segundos)', 'dim'); }
+      if (stage === 'encode') { exaBar(50); exaMsg('Convertendo para MP3...', 'dim'); }
+    }, function (p) { exaBar(50 + Math.round(p / 2)); }).then(function (r) {
+      var base = nomeDoTexto(file.name.replace(/\.[^.]+$/, '')), name = base + '-audio.mp3';
+      var item = { url: URL.createObjectURL(r.blob), blob: r.blob, name: name, ext: 'mp3', mime: 'audio/mpeg', dur: r.duration, when: new Date(), preview: file.name };
+      if (S.exaItem) { try { URL.revokeObjectURL(S.exaItem.url); } catch (e) {} }
+      S.exaItem = item;
+      exaBar(100);
+      if (r.silent) exaMsg('Pronto, mas o áudio está em silêncio. Esse vídeo pode ter sido gravado sem som.', 'bad');
+      else exaMsg('Áudio extraído! Duração ' + fmtDur(r.duration) + ' · MP3' + (r.channels === 2 ? ' estéreo' : '') + ' · ' + fmtSize(r.blob.size) + '.', 'ok');
+      var box = $('exaResult');
+      box.innerHTML = '<audio controls src="' + item.url + '"></audio>' + actions(item);
+      var sh = box.querySelector('[data-share]');
+      if (sh) sh.onclick = function () {
+        try { navigator.share({ files: [new File([item.blob], item.name, { type: item.mime })], title: 'Áudio do vídeo' }).catch(function () {}); } catch (e) {}
+      };
+      tmo = setTimeout(function () { exaBar(null); }, 800);
+    }).catch(function (e) {
+      exaBar(null);
+      var m = String((e && e.message) || '');
+      if (m === 'NO_LAME') exaMsg('Não consegui carregar o conversor de MP3. Confira a internet e tente de novo.', 'bad');
+      else exaMsg('Não consegui tirar o áudio deste vídeo. Ele pode estar sem som, ser muito grande para este aparelho ou estar num formato que o celular não lê. Tente um vídeo menor, em MP4.', 'bad');
+    }).then(function () {
+      S.exaBusy = false; $('exaPick').style.opacity = ''; $('exaPick').style.pointerEvents = '';
+    });
+  }
+
   // ── eventos ──────────────────────────────────────────────────────────────
   function bind(sec) {
     $('narBack').onclick = function () { if (typeof showDash === 'function') showDash(); };
+    $('exaFile').addEventListener('change', onVideoPicked);
     $('narText').addEventListener('input', function () { S.text = this.value; save(); counter(); });
     $('narClear').onclick = function () { S.text = ''; $('narText').value = ''; save(); counter(); };
     $('narUseLast').onclick = function () { var t = lastNarration(); if (t) { S.text = t; $('narText').value = t; save(); counter(); } };
