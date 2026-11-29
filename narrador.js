@@ -208,8 +208,9 @@
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Erro ao gerar a narração'); return d; }); })
       .then(function (d) {
         var blob = b64ToBlob(d.audio, d.mime);
-        var stamp = new Date(); var name = 'narracao-' + S.voice.toLowerCase() + '-' + ('0' + stamp.getHours()).slice(-2) + ('0' + stamp.getMinutes()).slice(-2) + '.wav';
-        var item = { url: URL.createObjectURL(blob), blob: blob, name: name, dur: d.durationSec, when: stamp, preview: text.slice(0, 40) };
+        var ext = d.ext || (/mpeg|mp3/i.test(d.mime || '') ? 'mp3' : 'wav');
+        var stamp = new Date(); var name = 'narracao-' + S.voice.toLowerCase() + '-' + ('0' + stamp.getHours()).slice(-2) + ('0' + stamp.getMinutes()).slice(-2) + '.' + ext;
+        var item = { url: URL.createObjectURL(blob), blob: blob, name: name, ext: ext, mime: blob.type || (ext === 'mp3' ? 'audio/mpeg' : 'audio/wav'), dur: d.durationSec, when: stamp, preview: text.slice(0, 40) };
         S.history.unshift(item); S.history = S.history.slice(0, 5);
         msg('Pronta! Duração ' + fmtDur(d.durationSec) + '.', 'ok');
         renderResult(item); renderHistory();
@@ -220,8 +221,8 @@
 
   function actions(item) {
     var canShare = false;
-    try { canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([item.blob], item.name, { type: 'audio/wav' })] })); } catch (e) {}
-    return '<a class="nar-btn" href="' + item.url + '" download="' + esc(item.name) + '">Baixar áudio (.wav)</a>' +
+    try { canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([item.blob], item.name, { type: item.mime })] })); } catch (e) {}
+    return '<a class="nar-btn" href="' + item.url + '" download="' + esc(item.name) + '">Baixar áudio (.' + (item.ext || 'mp3') + ')</a>' +
       (canShare ? '<button class="nar-btn sec" data-share="' + esc(item.name) + '">Compartilhar com o editor</button>' : '');
   }
   function renderResult(item) {
@@ -229,7 +230,7 @@
     box.innerHTML = '<div class="nar-card" style="margin-top:12px;"><p class="nar-h">Sua narração</p><audio controls src="' + item.url + '"></audio>' + actions(item) + '</div>';
     var sh = box.querySelector('[data-share]');
     if (sh) sh.onclick = function () {
-      try { navigator.share({ files: [new File([item.blob], item.name, { type: 'audio/wav' })], title: 'Narração' }).catch(function () {}); } catch (e) {}
+      try { navigator.share({ files: [new File([item.blob], item.name, { type: item.mime })], title: 'Narração' }).catch(function () {}); } catch (e) {}
     };
   }
   function renderHistory() {
