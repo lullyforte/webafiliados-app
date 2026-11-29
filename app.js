@@ -511,6 +511,19 @@
       }
     }
 
+    function openGoogleFlow() {
+      const ua = navigator.userAgent || navigator.vendor || window.opera;
+      const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+      const isAndroid = /android/i.test(ua);
+      if (isIOS) {
+        window.open('https://apps.apple.com/br/app/google-flow/id6751294549', '_blank');
+      } else if (isAndroid) {
+        window.open('https://play.google.com/store/apps/details?id=com.google.android.apps.labs.whisk', '_blank');
+      } else {
+        window.open('https://labs.google/flow', '_blank');
+      }
+    }
+
     function openGoogleVids() {
       window.open('https://vids.google.com', '_blank');
     }
@@ -765,6 +778,7 @@
             <div style="font-size:11px;font-weight:600;color:rgba(255,255,255,0.4);letter-spacing:0.08em;text-align:center;">GERAR VÍDEO COM:</div>
             <button class="btn btn-secondary" onclick="openYoutubeCreate()">▶ YouTube Create</button>
             <button class="btn btn-secondary" onclick="openGemini()">✦ Gemini</button>
+            <button class="btn btn-secondary" onclick="openGoogleFlow()">◆ Google Flow</button>
             <button class="btn btn-secondary" onclick="openGoogleVids()">▣ Google Vids</button>
             <button class="btn btn-secondary" onclick="openKling()">⚡ Kling AI</button>
           </div>
@@ -879,6 +893,7 @@
           <div style="font-size:11px;font-weight:600;color:rgba(255,255,255,0.4);letter-spacing:0.08em;text-align:center;">GERAR VÍDEO COM:</div>
           <button class="btn btn-secondary" onclick="openYoutubeCreate()">▶ YouTube Create</button>
           <button class="btn btn-secondary" onclick="openGemini()">✦ Gemini</button>
+          <button class="btn btn-secondary" onclick="openGoogleFlow()">◆ Google Flow</button>
           <button class="btn btn-secondary" onclick="openGoogleVids()">▣ Google Vids</button>
           <button class="btn btn-secondary" onclick="openKling()">⚡ Kling AI</button>
         </div>
@@ -3884,6 +3899,12 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
                 <span style="font-size:10px;color:#8B8B8B;">Multimodal IA</span>
               </button>
 
+              <button onclick="vcAbrirApp('flow')" style="grid-column:1 / -1;background:#151515;border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;transition:border-color 0.2s;" onmouseover="this.style.borderColor='rgba(255,40,40,0.45)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.08)'">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="6" fill="#F59E0B"/><path d="M12 5l5 7-5 7-5-7z" fill="#fff"/></svg>
+                <span style="font-size:12px;font-weight:700;color:#fff;">Google Flow</span>
+                <span style="font-size:10px;color:#8B8B8B;">Vídeo com Veo</span>
+              </button>
+
             </div>
 
             <div id="vc-veo-status" class="status" style="display:none;margin-bottom:10px;"></div>
@@ -4032,6 +4053,11 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
           ios:     'https://apps.apple.com/app/google-gemini/id6477489729',
           android: 'https://play.google.com/store/apps/details?id=com.google.android.apps.bard',
           web:     'https://gemini.google.com'
+        },
+        flow: {
+          ios:     'https://apps.apple.com/br/app/google-flow/id6751294549',
+          android: 'https://play.google.com/store/apps/details?id=com.google.android.apps.labs.whisk',
+          web:     'https://labs.google/flow'
         },
         vids: {
           ios:     'https://apps.apple.com/app/google-vids/id6504171482',
