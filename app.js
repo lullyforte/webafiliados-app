@@ -2005,6 +2005,27 @@ function showSearchNowScreen() {
       ['Finalizando', 'Salvando e avisando você...']
     ];
 
+    // Mostra o prompt pronto na própria tela (não depende do aviso chegar no celular).
+    function waShowPrompt(st, prompt, narration) {
+      if (!st || !prompt) return;
+      const old = document.getElementById(st.id + 'Prompt'); if (old) old.remove();
+      const box = document.createElement('div');
+      box.id = st.id + 'Prompt';
+      box.style.cssText = 'margin-top:12px;';
+      const ta = document.createElement('textarea');
+      ta.readOnly = true; ta.value = prompt; ta.rows = 8;
+      ta.style.cssText = 'width:100%;box-sizing:border-box;border-radius:10px;padding:10px;font-size:0.85rem;background:#1a1a1a;color:#fff;border:1px solid #333;';
+      const b = document.createElement('button');
+      b.className = 'btn'; b.style.cssText = 'margin-top:8px;width:100%;'; b.textContent = 'Copiar prompt';
+      b.onclick = function() {
+        const done = function() { b.textContent = 'Copiado!'; setTimeout(function() { b.textContent = 'Copiar prompt'; }, 2000); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, function() { ta.select(); document.execCommand('copy'); done(); });
+        else { ta.select(); document.execCommand('copy'); done(); }
+      };
+      box.appendChild(ta); box.appendChild(b);
+      st.parentNode.insertBefore(box, st.nextSibling);
+    }
+
     async function doLinkAnuncio() {
       const input = document.getElementById('linkAnuncioInput');
       const btn = document.getElementById('linkAnuncioBtnSubmit');
@@ -2027,8 +2048,8 @@ function showSearchNowScreen() {
         if (!res.ok) throw new Error(data.error || 'Erro ao processar link');
         input.value = '';
         try { localStorage.removeItem('wa_draft_link'); } catch(e) {}
-        const okMsg = 'Produto "' + data.product.name.substring(0, 50) + '" encontrado! Confira o push que acabou de chegar.';
-        waProgFinish('link', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; });
+        const okMsg = 'Produto "' + data.product.name.substring(0, 50) + '" encontrado! O prompt está logo abaixo (e o aviso chega no celular).';
+        waProgFinish('link', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; waShowPrompt(st, data.videoPrompt, data.narration); });
       } catch(e) {
         waProgFinish('link', false);
         showStatus(st, '' + e.message, 'err'); st.style.display = '';
@@ -2061,8 +2082,8 @@ function showSearchNowScreen() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Erro ao processar anúncio');
         fileInput.value = '';
-        const okMsg = 'Produto "' + data.productNameDetected + '" pinçado! Confira o push que acabou de chegar.';
-        waProgFinish('print', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; });
+        const okMsg = 'Produto "' + data.productNameDetected + '" pinçado! O prompt está logo abaixo (e o aviso chega no celular).';
+        waProgFinish('print', true, function() { showStatus(st, okMsg, 'ok'); st.style.display = ''; waShowPrompt(st, data.videoPrompt, data.narration); });
       } catch(e) {
         waProgFinish('print', false);
         showStatus(st, '' + e.message, 'err'); st.style.display = '';
