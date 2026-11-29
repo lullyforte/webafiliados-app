@@ -2213,9 +2213,9 @@
       <div class="nav-icon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9a1 1 0 0 0 1 1H9a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1h2.5a1 1 0 0 0 1-1v-9"/></svg></div>
       <span>Início</span>
     </div>
-    <div class="nav-item" id="navExplorar" onclick="showComingSoon('Explorar')">
-      <div class="nav-icon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
-      <span>Explorar</span>
+    <div class="nav-item" id="navExplorar" onclick="showNarradorScreen()">
+      <div class="nav-icon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><line x1="12" y1="18" x2="12" y2="21"></line></svg></div>
+      <span>Edição</span>
     </div>
     <div class="nav-item center" id="navVideoIA" onclick="showVideoCreatorScreen()">
       <div class="nav-icon" style="background:linear-gradient(135deg,var(--red),var(--red-dark));color:#fff;font-size:13px;font-weight:800;letter-spacing:-0.5px;">IA</div>
@@ -2231,6 +2231,7 @@
   </div>
 
   <script src="app.js?v=20261129"></script>
+  <script src="narrador.js?v=20261129"></script>
 
   <!-- MODAL: IMAGEM DO PRODUTO -->
   <div id="imageModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:none;align-items:center;justify-content:center;flex-direction:column;padding:24px;">
