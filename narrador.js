@@ -163,6 +163,10 @@
       '#narradorSection .nar-bad{color:#f44336;}#narradorSection .nar-dim{color:rgba(255,255,255,.55);}#narradorSection .nar-ok{color:#4caf50;}' +
       '#narradorSection .nar-bar{height:8px;border-radius:99px;background:#2a2a2a;overflow:hidden;margin-top:12px;}#narradorSection .nar-bar i{display:block;height:100%;width:0;background:#ff1d1d;transition:width .2s;}' +
       '#narradorSection .nar-file{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden;}' +
+      '#narradorSection .mg-clip{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);margin-top:8px;font-size:.82rem;color:#fff;}#narradorSection .mg-clip b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}#narradorSection .mg-clip button{flex:none;width:34px;height:34px;border:none;border-radius:8px;background:rgba(255,255,255,.1);color:#fff;font-size:.95rem;cursor:pointer;}' +
+      '#narradorSection .mg-sel{width:100%;margin-top:8px;padding:12px;border-radius:12px;background:#1b1b1b;color:#fff;border:1px solid rgba(255,255,255,.12);font-size:.95rem;box-sizing:border-box;}' +
+      '#narradorSection .mg-check{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:.88rem;color:#fff;font-weight:600;cursor:pointer;}#narradorSection .mg-check input{width:20px;height:20px;accent-color:#ff1d1d;}' +
+      '#narradorSection #mgResult video{width:100%;max-height:60vh;border-radius:12px;margin-top:12px;background:#000;}' +
       '#narradorSection .nar-hist{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid rgba(255,255,255,.06);font-size:.82rem;color:rgba(255,255,255,.7);}' +
       '#narradorSection .nar-hist a,#narradorSection .nar-hist button{color:#ff6b6b;background:none;border:none;font-size:.82rem;cursor:pointer;text-decoration:underline;padding:0;}';
     document.head.appendChild(st);
@@ -222,7 +226,25 @@
         '<div id="narMsg" class="nar-msg"></div>' +
         '<div id="narResult"></div>' +
         '<div class="nar-card" id="narHistCard" style="display:none;margin-top:14px;"><p class="nar-h">Geradas agora há pouco</p><div id="narHist"></div></div>' +
-        '<div class="nar-card" style="opacity:.6;"><p class="nar-h">Juntar vídeos e colocar a narração <span class="nar-dim" style="font-weight:500;">· em breve</span></p><p class="nar-sub" style="margin:0;">A próxima etapa do editor: juntar as partes e encaixar a narração sem perder o áudio.</p></div>' +
+        '<div class="nar-card" id="mgCard" style="margin-top:14px;">' +
+          '<p class="nar-h">Juntar vídeos e colocar a narração</p>' +
+          '<p class="nar-sub">Escolha os vídeos na ordem em que devem aparecer, escolha a narração e receba um vídeo único em 9:16. A montagem é feita no servidor, então você pode minimizar o app enquanto espera.</p>' +
+          '<input type="file" id="mgFiles" class="nar-file" accept="video/*" multiple>' +
+          '<label class="nar-btn" id="mgPick" for="mgFiles" style="margin-top:0;">Escolher vídeos</label>' +
+          '<div id="mgClips"></div>' +
+          '<div id="mgInfo" class="nar-msg nar-dim"></div>' +
+          '<p class="nar-sub" style="margin:14px 0 0;">Narração</p>' +
+          '<select id="mgNar" class="mg-sel"></select>' +
+          '<input type="file" id="mgNarFile" class="nar-file" accept="audio/*">' +
+          '<div class="nar-sl"><label>Volume da narração <i id="mgNvV"></i></label><input type="range" id="mgNv" min="0" max="150" step="5" value="100"></div>' +
+          '<label class="mg-check"><input type="checkbox" id="mgKeep" checked> Manter o som original dos vídeos</label>' +
+          '<div class="nar-sl" id="mgOvBox"><label>Volume do som original <i id="mgOvV"></i></label><input type="range" id="mgOv" min="0" max="100" step="5" value="20"></div>' +
+          '<label class="mg-check"><input type="checkbox" id="mgFit"> Preencher a tela (corta as bordas)</label>' +
+          '<button class="nar-btn" id="mgGo">Juntar vídeos</button>' +
+          '<div class="nar-bar" id="mgBar" style="display:none;"><i id="mgBarI"></i></div>' +
+          '<div id="mgMsg" class="nar-msg"></div>' +
+          '<div id="mgResult"></div>' +
+        '</div>' +
       '</div>';
     var anchor = $('appsSection');
     if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(sec, anchor.nextSibling); else document.body.appendChild(sec);
@@ -260,6 +282,7 @@
         try { navigator.share({ files: [new File([item.blob], item.name, { type: item.mime })], title: 'Áudio do vídeo' }).catch(function () {}); } catch (e) {}
       };
       tmo = setTimeout(function () { exaBar(null); }, 800);
+      mgRefreshNar();
     }).catch(function (e) {
       exaBar(null);
       var m = String((e && e.message) || '');
@@ -270,10 +293,195 @@
     });
   }
 
+  // ── juntar vídeos e colocar a narração ──────────────────────────────────
+  var MG_MAX_CLIPS = 8, MG_MAX_SEC = 180, MG_MAX_FILE = 250 * 1024 * 1024, MG_KEY = 'wa_merge_job';
+  var MG = { clips: [], narKey: 'none', narFile: null, narFileDur: 0, busy: false, item: null };
+  function mgTotal() { return MG.clips.reduce(function (t, c) { return t + (c.dur || 0); }, 0); }
+  function mgAuthH() { return { 'Authorization': 'Bearer ' + SESSION.token }; }
+  function mgMsg(t, kind) { var m = $('mgMsg'); if (!m) return; m.className = 'nar-msg' + (kind ? ' nar-' + kind : ''); m.textContent = t || ''; }
+  function mgBar(p) { var b = $('mgBar'); if (!b) return; if (p === null) { b.style.display = 'none'; return; } b.style.display = 'block'; $('mgBarI').style.width = p + '%'; }
+  function mgNarInfo() {
+    var k = MG.narKey;
+    if (k === 'file' && MG.narFile) return { blob: MG.narFile, name: MG.narFile.name, dur: MG.narFileDur, text: MG.narFile.name.replace(/\.[^.]+$/, '') };
+    if (k === 'exa' && S.exaItem) return { blob: S.exaItem.blob, name: S.exaItem.name, dur: S.exaItem.dur, text: S.exaItem.preview.replace(/\.[^.]+$/, '') };
+    if (k.charAt(0) === 'h' && S.history[Number(k.slice(1))]) { var h = S.history[Number(k.slice(1))]; return { blob: h.blob, name: h.name, dur: h.dur, text: h.preview }; }
+    return null;
+  }
+  function mgRefreshNar() {
+    var sel = $('mgNar'); if (!sel) return;
+    var opts = [['none', 'Sem narração']];
+    S.history.forEach(function (h, i) { opts.push(['h' + i, 'Narração: ' + h.preview + '… (' + fmtDur(h.dur) + ')']); });
+    if (S.exaItem) opts.push(['exa', 'Áudio extraído: ' + S.exaItem.preview + ' (' + fmtDur(S.exaItem.dur) + ')']);
+    opts.push(['file', MG.narFile ? 'Arquivo: ' + MG.narFile.name : 'Escolher um áudio do celular...']);
+    if (!opts.some(function (o) { return o[0] === MG.narKey; })) MG.narKey = 'none';
+    sel.innerHTML = opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === MG.narKey ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
+    mgRender();
+  }
+  function mgRender() {
+    var box = $('mgClips'); if (!box) return;
+    box.innerHTML = MG.clips.map(function (c, i) {
+      return '<div class="mg-clip"><span class="nar-dim">' + (i + 1) + '</span><b>' + esc(c.name) + '</b><span class="nar-dim">' + (c.dur ? fmtDur(c.dur) : '?') + ' · ' + fmtSize(c.size) + '</span>' +
+        '<button data-mgup="' + i + '" title="Subir">▲</button><button data-mgdn="' + i + '" title="Descer">▼</button><button data-mgrm="' + i + '" title="Remover">✕</button></div>';
+    }).join('');
+    var n = MG.clips.length, tot = mgTotal(), nar = mgNarInfo(), info = $('mgInfo'), bad = false, txt = '';
+    if (!n) txt = 'Nenhum vídeo escolhido ainda.';
+    else {
+      txt = n + (n > 1 ? ' vídeos' : ' vídeo') + ' · total ' + fmtDur(tot);
+      if (tot > MG_MAX_SEC) { txt += '. O máximo é ' + MG_MAX_SEC + ' s no total: remova algum vídeo.'; bad = true; }
+      else if (nar && nar.dur && nar.dur > tot + 0.5) txt += '. A narração (' + fmtDur(nar.dur) + ') é maior que os vídeos: o final dela será cortado.';
+    }
+    info.className = 'nar-msg ' + (bad ? 'nar-bad' : 'nar-dim'); info.textContent = txt;
+    $('mgNvV').textContent = $('mgNv').value + '%'; $('mgOvV').textContent = $('mgOv').value + '%';
+    $('mgOvBox').style.opacity = $('mgKeep').checked ? '' : '.4';
+    $('mgGo').disabled = MG.busy || !n || bad;
+  }
+  function mgLoadDur(c) {
+    try {
+      var v = document.createElement('video'), u = URL.createObjectURL(c.file);
+      var done = function () { try { URL.revokeObjectURL(u); } catch (e) {} mgRender(); };
+      v.preload = 'metadata'; v.muted = true;
+      v.onloadedmetadata = function () { c.dur = isFinite(v.duration) ? v.duration : 0; done(); };
+      v.onerror = done; v.src = u;
+    } catch (e) {}
+  }
+  function mgSetBusy(b) { MG.busy = b; $('mgPick').style.opacity = b ? '.5' : ''; $('mgPick').style.pointerEvents = b ? 'none' : ''; mgRender(); }
+  function mgFail(text) { try { localStorage.removeItem(MG_KEY); } catch (e) {} mgBar(null); mgMsg(text, 'bad'); mgSetBusy(false); }
+  function mgOnPick(ev) {
+    var input = ev.target, files = Array.prototype.slice.call(input.files || []); input.value = '';
+    var skipped = '';
+    files.forEach(function (f) {
+      if (MG.clips.length >= MG_MAX_CLIPS) { skipped = 'Máximo de ' + MG_MAX_CLIPS + ' vídeos.'; return; }
+      if (!/^video\//.test(f.type) && !/\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(f.name)) { skipped = '"' + f.name + '" não parece ser um vídeo.'; return; }
+      if (f.size > MG_MAX_FILE) { skipped = '"' + f.name + '" passa de 250 MB.'; return; }
+      var c = { file: f, name: f.name, size: f.size, dur: 0 }; MG.clips.push(c); mgLoadDur(c);
+    });
+    mgMsg(skipped, skipped ? 'bad' : ''); mgRender();
+  }
+  function mgOnList(ev) {
+    var t = ev.target, i;
+    if ((i = t.getAttribute && t.getAttribute('data-mgup')) !== null && i !== undefined) { i = Number(i); if (i > 0) { var a = MG.clips[i]; MG.clips[i] = MG.clips[i - 1]; MG.clips[i - 1] = a; } mgRender(); }
+    else if ((i = t.getAttribute && t.getAttribute('data-mgdn')) !== null && i !== undefined) { i = Number(i); if (i < MG.clips.length - 1) { var b = MG.clips[i]; MG.clips[i] = MG.clips[i + 1]; MG.clips[i + 1] = b; } mgRender(); }
+    else if ((i = t.getAttribute && t.getAttribute('data-mgrm')) !== null && i !== undefined) { MG.clips.splice(Number(i), 1); mgRender(); }
+  }
+  function mgOnNar() {
+    var v = $('mgNar').value; MG.narKey = v;
+    if (v === 'file') { $('mgNarFile').click(); }
+    mgRender();
+  }
+  function mgOnNarFile(ev) {
+    var input = ev.target, f = input.files && input.files[0]; input.value = '';
+    if (!f) return;
+    MG.narFile = f; MG.narFileDur = 0; MG.narKey = 'file';
+    try {
+      var a = document.createElement('audio'), u = URL.createObjectURL(f);
+      a.preload = 'metadata';
+      a.onloadedmetadata = function () { MG.narFileDur = isFinite(a.duration) ? a.duration : 0; try { URL.revokeObjectURL(u); } catch (e) {} mgRender(); };
+      a.onerror = function () { try { URL.revokeObjectURL(u); } catch (e) {} };
+      a.src = u;
+    } catch (e) {}
+    mgRefreshNar();
+  }
+  function mgStart() {
+    if (MG.busy || !MG.clips.length) return;
+    if (mgTotal() > MG_MAX_SEC) return;
+    if (MG.narKey === 'file' && !MG.narFile) { mgMsg('Escolha o arquivo de áudio ou mude para "Sem narração".', 'bad'); return; }
+    var nar = mgNarInfo(), fd = new FormData();
+    MG.clips.forEach(function (c) { fd.append('videos', c.file, c.name); });
+    if (nar) fd.append('narration', nar.blob, nar.name);
+    fd.append('opts', JSON.stringify({ keepOriginal: $('mgKeep').checked, originalVolume: Number($('mgOv').value), narrationVolume: Number($('mgNv').value), fit: $('mgFit').checked ? 'cover' : 'contain' }));
+    var base = nomeDoTexto(nar ? nar.text : MG.clips[0].name.replace(/\.[^.]+$/, '')) + '-final';
+    fd.append('name', base);
+    $('mgResult').innerHTML = '';
+    mgSetBusy(true); mgBar(2); mgMsg('Enviando os vídeos...', 'dim');
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', API + '/api/videoedit/merge');
+    xhr.setRequestHeader('Authorization', 'Bearer ' + SESSION.token);
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable) return;
+      var p = Math.round(e.loaded / e.total * 100); mgBar(Math.max(2, Math.round(p * 0.35))); mgMsg('Enviando os vídeos... ' + p + '%', 'dim');
+    };
+    xhr.onload = function () {
+      var d = {}; try { d = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status === 202 && d.jobId) {
+        try { localStorage.setItem(MG_KEY, JSON.stringify({ id: d.jobId, name: base, at: Date.now() })); } catch (e) {}
+        mgPoll(d.jobId, base);
+      } else mgFail(d.error || 'Não consegui enviar os vídeos. Tente de novo.');
+    };
+    xhr.onerror = function () { mgFail('Sem conexão. Confira a internet e tente de novo.'); };
+    xhr.onabort = xhr.onerror;
+    xhr.send(fd);
+  }
+  function mgPoll(jobId, base) {
+    var fails = 0, t0 = Date.now();
+    (function tick() {
+      if (Date.now() - t0 > 15 * 60 * 1000) return mgFail('A montagem demorou demais. Tente de novo com menos vídeos.');
+      fetch(API + '/api/videoedit/merge/' + jobId, { headers: mgAuthH() })
+        .then(function (r) { return r.json().then(function (d) { return { status: r.status, ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          fails = 0; var d = res.d || {};
+          if (res.status === 404) return mgFail(d.error || 'A montagem expirou. Monte de novo.');
+          if (res.status === 401) return mgFail('Sua sessão expirou. Entre de novo e repita.');
+          if (!res.ok) throw new Error('http');
+          if (d.status === 'error') return mgFail(d.error || 'Não consegui juntar os vídeos.');
+          if (d.status === 'done') return mgDone(jobId, base);
+          if (d.status === 'queued') { mgBar(36); mgMsg('Na fila... posição ' + d.position + '. Pode minimizar o app.', 'dim'); }
+          else { mgBar(35 + Math.round((d.progress || 0) * 0.65)); mgMsg('Montando o vídeo... ' + (d.progress || 0) + '%', 'dim'); }
+          setTimeout(tick, 3000);
+        })
+        .catch(function () {
+          if (++fails > 20) return mgFail('Sem conexão com o servidor. Abra a tela de novo para retomar.');
+          mgMsg('Sem conexão, tentando de novo...', 'dim'); setTimeout(tick, 4000);
+        });
+    })();
+  }
+  function mgDone(jobId, base) {
+    mgBar(98); mgMsg('Baixando o vídeo pronto...', 'dim');
+    fetch(API + '/api/videoedit/merge/' + jobId + '/download', { headers: mgAuthH() })
+      .then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); })
+      .then(function (blob) {
+        try { localStorage.removeItem(MG_KEY); } catch (e) {}
+        if (MG.item) { try { URL.revokeObjectURL(MG.item.url); } catch (e) {} }
+        var item = { url: URL.createObjectURL(blob), blob: blob, name: base + '.mp4', mime: 'video/mp4' };
+        MG.item = item; mgBar(100);
+        mgMsg('Vídeo pronto! ' + fmtSize(blob.size) + ' · MP4 9:16.', 'ok');
+        var canShare = false;
+        try { canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([blob], item.name, { type: item.mime })] })); } catch (e) {}
+        var box = $('mgResult');
+        box.innerHTML = '<video controls playsinline src="' + item.url + '"></video>' +
+          '<a class="nar-btn" href="' + item.url + '" download="' + esc(item.name) + '">Baixar vídeo (.mp4)</a>' +
+          (canShare ? '<button class="nar-btn sec" data-mgshare="1">Compartilhar</button>' : '');
+        var sh = box.querySelector('[data-mgshare]');
+        if (sh) sh.onclick = function () { try { navigator.share({ files: [new File([blob], item.name, { type: item.mime })], title: 'Vídeo pronto' }).catch(function () {}); } catch (e) {} };
+        setTimeout(function () { mgBar(null); }, 800);
+        mgSetBusy(false);
+      })
+      .catch(function () { mgFail('O vídeo ficou pronto, mas não consegui baixar. Abra a tela de novo para tentar outra vez.'); });
+  }
+  // se o app foi fechado no meio, retoma a montagem que continuou no servidor
+  function mgResume() {
+    if (MG.busy) return;
+    var raw = null; try { raw = JSON.parse(localStorage.getItem(MG_KEY) || 'null'); } catch (e) {}
+    if (!raw || !raw.id) return;
+    if (Date.now() - (raw.at || 0) > 19 * 60 * 1000) { try { localStorage.removeItem(MG_KEY); } catch (e) {} return; }
+    mgSetBusy(true); mgBar(40); mgMsg('Retomando a montagem que ficou em andamento...', 'dim');
+    mgPoll(raw.id, raw.name || 'video-final');
+  }
+  function bindMerge() {
+    $('mgFiles').addEventListener('change', mgOnPick);
+    $('mgClips').addEventListener('click', mgOnList);
+    $('mgNar').addEventListener('change', mgOnNar);
+    $('mgNarFile').addEventListener('change', mgOnNarFile);
+    $('mgNv').addEventListener('input', mgRender); $('mgOv').addEventListener('input', mgRender);
+    $('mgKeep').addEventListener('change', mgRender);
+    $('mgGo').addEventListener('click', mgStart);
+    mgRefreshNar();
+  }
+
   // ── eventos ──────────────────────────────────────────────────────────────
   function bind(sec) {
     $('narBack').onclick = function () { if (typeof showDash === 'function') showDash(); };
     $('exaFile').addEventListener('change', onVideoPicked);
+    bindMerge();
     $('narText').addEventListener('input', function () { S.text = this.value; save(); counter(); });
     $('narClear').onclick = function () { S.text = ''; $('narText').value = ''; save(); counter(); };
     $('narUseLast').onclick = function () { var t = lastNarration(); if (t) { S.text = t; $('narText').value = t; save(); counter(); } };
@@ -380,7 +588,7 @@
         var item = { url: URL.createObjectURL(blob), blob: blob, name: name, ext: ext, mime: blob.type || (ext === 'mp3' ? 'audio/mpeg' : 'audio/wav'), dur: d.durationSec, when: stamp, preview: text.slice(0, 40) };
         S.history.unshift(item); S.history = S.history.slice(0, 5);
         msg('Pronta! Duração ' + fmtDur(d.durationSec) + ' · ' + ext.toUpperCase() + '.', 'ok');
-        renderResult(item); renderHistory();
+        renderResult(item); renderHistory(); mgRefreshNar();
       })
       .catch(function (e) { msg(e.message || 'Erro ao gerar a narração', 'bad'); })
       .then(function () { clearInterval(S.tick); S.busy = false; btn.disabled = false; btn.textContent = 'Gerar narração'; });
@@ -423,6 +631,7 @@
     $('narText').value = S.text || ''; counter(); sliders(); chips();
     $('narUseLast').style.display = lastNarration() ? 'inline-block' : 'none';
     loadVoices();
+    mgRefreshNar(); mgResume();
   };
 
   // hideAllCards também esconde esta tela
