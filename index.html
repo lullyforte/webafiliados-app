@@ -1628,6 +1628,16 @@
     <div id="vp-v-prefs" style="display:none;padding-top:16px;">
       <div class="vp-prod" id="vp-prod"></div>
 
+      <div class="vc-glass" id="vp-favs-card" style="display:none;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div class="vc-glass-title" style="margin-bottom:0;">Favoritos</div>
+          <div class="vp-link-btn" onclick="vpFavGerenciar()">Gerenciar</div>
+        </div>
+        <div class="vc-chip-row" id="vp-favs" style="margin-top:12px;"></div>
+        <div id="vp-fav-info" class="vp-hint" style="display:none;"></div>
+        <div id="vp-fav-gerenciar" style="display:none;margin-top:10px;"></div>
+      </div>
+
       <div class="vc-glass">
         <div class="vc-glass-title">Pessoas no vídeo</div>
         <div class="vc-chip-row" data-key="presenca_humana"><div class="vc-chip" data-value="sem_humano" onclick="vpPick(this)">Sem pessoas</div><div class="vc-chip" data-value="mao_segurando" onclick="vpPick(this)">Só as mãos</div><div class="vc-chip" data-value="pessoa_usando" onclick="vpPick(this)">Pessoa usando</div></div>
@@ -1697,14 +1707,25 @@
       <div id="vp-avisos" style="margin:0 20px 10px;"></div>
       <div id="vp-cenas"></div>
 
-      <div class="vc-glass">
-        <div class="vc-glass-title">Pedir um ajuste</div>
-        <input id="vp-ajuste" class="vp-input" type="text" maxlength="400" placeholder="Ex.: deixa a cena 2 mais engraçada">
-        <button class="vc-btn-secondary" style="margin-top:12px;" id="vp-btn-ajuste" onclick="vpAjustar()">Ajustar plano</button>
+      <div class="vc-glass" id="vp-chat">
+        <div class="vc-glass-title">Converse com a IA</div>
+        <div id="vp-chat-msgs" class="vp-chat-msgs"></div>
+        <div class="vc-chip-row" style="margin-top:12px;"><div class="vc-chip" data-msg="Deixa o vídeo mais divertido" onclick="vpChatSugerir(this)">Mais divertido</div><div class="vc-chip" data-msg="Deixa mais direto ao ponto, com menos enrolação" onclick="vpChatSugerir(this)">Mais direto</div><div class="vc-chip" data-msg="Tira as pessoas e mostra só o produto" onclick="vpChatSugerir(this)">Sem pessoas</div><div class="vc-chip" data-msg="Deixa a narração mais emocionante e vendedora" onclick="vpChatSugerir(this)">Narração mais forte</div></div>
+        <div class="vp-chat-bar">
+          <input id="vp-chat-input" class="vp-input" type="text" maxlength="400" autocomplete="off" placeholder="Ex.: troca a mulher por um homem" onkeydown="if(event.key==='Enter'){event.preventDefault();vpChatEnviar();}">
+          <button class="vp-chat-send" id="vp-chat-send" onclick="vpChatEnviar()" aria-label="Enviar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
+        </div>
       </div>
 
       <div style="margin:0 16px;display:flex;flex-direction:column;gap:10px;">
         <button class="vc-btn-gerar" onclick="vpCopiar('prompts',this)">Copiar prompts das cenas</button>
+        <button class="vc-btn-secondary" id="vp-btn-fav" onclick="vpFavAbrirForm()">☆ Salvar como favorito</button>
+        <div id="vp-fav-form" class="vc-glass" style="display:none;margin:0;">
+          <div class="vc-glass-title">Nome do favorito</div>
+          <input id="vp-fav-nome" class="vp-input" type="text" maxlength="40" autocomplete="off" placeholder="Ex.: Mãe divertida">
+          <div class="vp-hint">Guarda as preferências, as instruções e este roteiro como modelo para usar em outros produtos.</div>
+          <button class="vc-btn-gerar" style="margin-top:12px;" id="vp-fav-salvar" onclick="vpFavSalvar()">Salvar favorito</button>
+        </div>
         <button class="vc-btn-secondary" onclick="vpCopiar('narracao',this)" id="vp-btn-narr">Copiar narração</button>
         <button class="vc-btn-secondary" style="opacity:.45;cursor:not-allowed;" disabled>Gerar vídeo automático · em breve</button>
         <button class="vc-btn-secondary" onclick="vpMostrar('prefs')">Mudar preferências</button>
@@ -2023,6 +2044,33 @@
       animation:vp-gira 0.9s linear infinite;
     }
     @keyframes vp-gira { to { transform:rotate(360deg); } }
+    .vp-link-btn { font-size:12.5px; font-weight:700; color:#ff5a5a; cursor:pointer; padding:6px 4px; }
+    .vp-ok {
+      background:rgba(46,204,113,0.08); border:1px solid rgba(46,204,113,0.35); color:#7ee2a8;
+      border-radius:14px; padding:12px 14px; font-size:13.5px; line-height:1.4;
+    }
+    .vp-fav-row { display:flex; align-items:center; gap:8px; padding:10px 0; border-top:1px solid rgba(255,255,255,0.06); }
+    .vp-fav-nome { flex:1; min-width:0; font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .vp-mini { font-size:12px; font-weight:700; padding:7px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.1);
+      background:rgba(255,255,255,0.04); color:rgba(255,255,255,0.7); cursor:pointer; flex-shrink:0; font-family:inherit; }
+    .vp-mini.on { color:#ffd37a; border-color:rgba(255,184,0,0.4); }
+    .vp-mini.del { color:#ff8a8a; }
+    .vp-chat-msgs { display:flex; flex-direction:column; gap:10px; max-height:360px; overflow-y:auto; }
+    .vp-bub { max-width:88%; padding:10px 14px; border-radius:16px; font-size:14px; line-height:1.45; white-space:pre-wrap; word-wrap:break-word; }
+    .vp-bub.ia { align-self:flex-start; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-bottom-left-radius:6px; }
+    .vp-bub.eu { align-self:flex-end; background:linear-gradient(135deg,#ff1f1f,#cc0000); color:#fff; border-bottom-right-radius:6px; }
+    .vp-bub.erro { align-self:flex-start; background:rgba(255,31,31,0.08); border:1px solid rgba(255,31,31,0.3); color:#ff8a8a; }
+    .vp-tag { align-self:flex-start; font-size:11.5px; font-weight:700; color:#ff6b6b; padding:0 4px; }
+    .vp-pontos { display:inline-flex; gap:4px; align-items:center; height:16px; }
+    .vp-pontos i { width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,0.5); animation:vp-pulso 1s ease-in-out infinite; }
+    .vp-pontos i:nth-child(2) { animation-delay:.15s; } .vp-pontos i:nth-child(3) { animation-delay:.3s; }
+    @keyframes vp-pulso { 0%,80%,100%{opacity:.25;transform:scale(.8)} 40%{opacity:1;transform:scale(1)} }
+    .vp-chat-bar { display:flex; gap:8px; align-items:center; margin-top:12px; }
+    .vp-chat-bar .vp-input { flex:1; min-width:0; }
+    .vp-chat-send { width:46px; height:46px; border-radius:14px; border:none; flex-shrink:0; cursor:pointer; color:#fff;
+      background:linear-gradient(135deg,#ff1f1f,#cc0000); display:flex; align-items:center; justify-content:center;
+      box-shadow:0 6px 18px rgba(255,31,31,0.35); }
+    .vp-chat-send:disabled { opacity:.45; cursor:not-allowed; }
 
     /* ── TELA GERANDO ── */
     .vc-gerando-wrap {

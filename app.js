@@ -4122,7 +4122,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       so_final: 'narração só no final', arquivo_separado: 'narração em áudio separado'
     };
     const VP_TIPO = { gancho: 'Gancho', desenvolvimento: 'Desenvolvimento', cta: 'Chamada final' };
-    let _vp = { product: null, prefs: null, plano: null, view: 'link', ocupado: false, subId: null, timer: null, msgTimer: null };
+    let _vp = { product: null, prefs: null, plano: null, view: 'link', ocupado: false, subId: null, timer: null, msgTimer: null, chat: [], chatBusy: false, favs: [], favSel: null, modelo: null, favManage: false, favApagar: null };
 
     function vpEl(id) { return document.getElementById(id); }
     document.addEventListener('input', function (e) {
@@ -4131,11 +4131,12 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       }
     });
 
-    function vpMsg(texto) {
+    function vpMsg(texto, ok) {
       const el = vpEl('vp-msg');
       if (!el) return;
       clearTimeout(_vp.msgTimer);
       if (!texto) { el.style.display = 'none'; return; }
+      el.className = ok ? 'vp-ok' : 'vp-erro';
       el.textContent = texto;
       el.style.display = 'block';
       _vp.msgTimer = setTimeout(() => { el.style.display = 'none'; }, 9000);
@@ -4170,7 +4171,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       setActiveNav('navVideoIA');
       vpMsg('');
       vpMostrar(_vp.product ? 'prefs' : 'link');
-      vpCarregarDefaults();
+      vpCarregarDefaults().then(() => { if (_vp.product) vpCarregarFavoritos(); });
     }
 
     function vpMostrar(v) {
@@ -4226,10 +4227,15 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         });
         _vp.product = d.product;
         _vp.plano = null;
+        _vp.chat = [];
         try { localStorage.removeItem('wa_draft_vplink'); } catch (e) {}
+        _vp.favSel = null; _vp.modelo = null;
         vpRenderProduto();
         vpMostrar('prefs');
-        vpCarregarDefaults();
+        vpCarregarDefaults().then(() => vpCarregarFavoritos()).then(() => {
+          const padrao = _vp.favs.find(f => f.isDefault);
+          if (padrao && !_vp.favSel) vpFavAplicar(padrao.id);
+        });
       } catch (e) {
         vpMsg(e.message);
       } finally {
@@ -4258,7 +4264,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       }
       box.appendChild(info);
       const trocar = document.createElement('div'); trocar.className = 'vp-prod-trocar'; trocar.textContent = 'Trocar';
-      trocar.onclick = function () { _vp.product = null; _vp.plano = null; vpEl('vp-link').value = ''; vpMostrar('link'); };
+      trocar.onclick = function () { _vp.product = null; _vp.plano = null; _vp.chat = []; _vp.favSel = null; _vp.modelo = null; vpEl('vp-link').value = ''; vpMostrar('link'); };
       box.appendChild(trocar);
     }
 
@@ -4303,7 +4309,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       _vp.timer = setInterval(() => { i = Math.min(i + 1, frases.length - 1); el.textContent = frases[i]; }, 4500);
     }
 
-    async function vpMontarPlano(ajuste) {
+    async function vpMontarPlano() {
       if (_vp.ocupado || !_vp.product) return;
       _vp.ocupado = true;
       vpMsg('');
@@ -4314,18 +4320,16 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         preferencias: _vp.prefs,
         instrucoes: (vpEl('vp-instrucoes').value || '').trim()
       };
-      if (ajuste && _vp.plano) {
-        body.planoAtual = { cenas: _vp.plano.cenas };
-        body.ajuste = ajuste;
-      }
+      if (_vp.modelo) body.modelo = _vp.modelo;
       vpMostrar('loading');
       vpIniciarCarregando();
       try {
         const d = await vpApi('/plan', { method: 'POST', body: JSON.stringify(body) });
         _vp.plano = d.plano;
+        _vp.chat = [];
         vpRenderPlano();
+        vpChatRender();
         vpMostrar('plano');
-        if (ajuste) vpEl('vp-ajuste').value = '';
       } catch (e) {
         vpMostrar(veioDoPlano ? 'plano' : 'prefs');
         vpMsg(e.message);
@@ -4335,15 +4339,10 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       }
     }
 
-    function vpAjustar() {
-      const txt = (vpEl('vp-ajuste').value || '').trim();
-      if (!txt) { vpMsg('Escreva o ajuste que você quer.'); return; }
-      vpMontarPlano(txt);
-    }
-
     function vpRenderPlano() {
       const p = _vp.plano;
       if (!p) return;
+      vpChatRender();
       vpEl('vp-entendimento').textContent = p.entendimento || 'Plano pronto.';
       const modo = p.narracao ? p.narracao.modo : 'nenhuma';
       vpEl('vp-resumo').textContent = p.cenas.length + (p.cenas.length === 1 ? ' cena' : ' cenas') + ' · cerca de ' +
@@ -4374,6 +4373,207 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
 
     function vpEditCena(i, campo, valor) {
       if (_vp.plano && _vp.plano.cenas[i]) _vp.plano.cenas[i][campo] = valor;
+    }
+
+
+    // ── Chat de ajuste do plano ──
+    const VP_BOAS_VINDAS = 'Quer mudar alguma coisa? É só me dizer, por exemplo: “troca a mulher por um homem”, “deixa mais divertido” ou “faz com 3 cenas”.';
+
+    function vpChatRender() {
+      const box = vpEl('vp-chat-msgs');
+      if (!box) return;
+      box.textContent = '';
+      const add = (cls, txt) => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; box.appendChild(d); return d; };
+      add('vp-bub ia', VP_BOAS_VINDAS);
+      _vp.chat.forEach(m => {
+        if (m.role === 'user') add('vp-bub eu', m.text);
+        else if (m.role === 'assistant') add('vp-bub ia', m.text);
+        else if (m.role === 'tag') add('vp-tag', m.text);
+        else if (m.role === 'erro') add('vp-bub erro', m.text);
+      });
+      if (_vp.chatBusy) {
+        const d = document.createElement('div'); d.className = 'vp-bub ia';
+        d.innerHTML = '<span class="vp-pontos"><i></i><i></i><i></i></span>';
+        box.appendChild(d);
+      }
+      const bt = vpEl('vp-chat-send');
+      if (bt) bt.disabled = _vp.chatBusy;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function vpChatSugerir(el) { vpChatEnviar(el.dataset.msg); }
+
+    async function vpChatEnviar(textoForcado) {
+      if (_vp.chatBusy || !_vp.plano || !_vp.product) return;
+      const input = vpEl('vp-chat-input');
+      const msg = String(textoForcado || input.value || '').trim();
+      if (!msg) return;
+      input.value = '';
+      // só as mensagens trocadas com a IA vão como histórico (sem avisos e erros)
+      const historico = _vp.chat.filter(m => m.role === 'user' || m.role === 'assistant').slice(-8)
+        .map(m => ({ role: m.role, text: m.text }));
+      _vp.chat.push({ role: 'user', text: msg });
+      _vp.chatBusy = true;
+      vpChatRender();
+      try {
+        const d = await vpApi('/chat', {
+          method: 'POST',
+          body: JSON.stringify({
+            productId: _vp.product.id,
+            subAccountId: _activeSubAccount ? _activeSubAccount.id : undefined,
+            preferencias: _vp.prefs,
+            instrucoes: (vpEl('vp-instrucoes').value || '').trim(),
+            planoAtual: { cenas: _vp.plano.cenas },
+            historico: historico,
+            mensagem: msg
+          })
+        });
+        _vp.chat.push({ role: 'assistant', text: d.resposta });
+        if (d.preferencias) { _vp.prefs = Object.assign({}, _vp.prefs, d.preferencias); vpRenderPrefs(); }
+        if (d.plano) {
+          _vp.plano = d.plano;
+          vpRenderPlano();
+          _vp.chat.push({ role: 'tag', text: '✓ Plano atualizado' });
+        }
+      } catch (e) {
+        _vp.chat.push({ role: 'erro', text: e.message });
+      } finally {
+        _vp.chatBusy = false;
+        vpChatRender();
+      }
+    }
+
+
+    // ── Favoritos (até 3 modelos por sub-conta) ──
+    function vpSubId() { return _activeSubAccount ? _activeSubAccount.id : null; }
+
+    async function vpCarregarFavoritos() {
+      try {
+        try { await _ensureSubAccounts(); } catch (e) {}
+        const id = vpSubId();
+        if (!id) { _vp.favs = []; }
+        else {
+          const d = await vpApi('/favorites?subAccountId=' + encodeURIComponent(id));
+          _vp.favs = d.favoritos || [];
+        }
+      } catch (e) { _vp.favs = []; }
+      vpRenderFavs();
+    }
+
+    function vpRenderFavs() {
+      const card = vpEl('vp-favs-card');
+      if (!card) return;
+      card.style.display = _vp.favs.length ? 'block' : 'none';
+      const row = vpEl('vp-favs');
+      row.textContent = '';
+      const chip = (rotulo, ativo, fn) => {
+        const c = document.createElement('div');
+        c.className = 'vc-chip' + (ativo ? ' active' : '');
+        c.textContent = rotulo; c.onclick = fn; row.appendChild(c);
+      };
+      chip('Nenhum', !_vp.favSel, () => vpFavAplicar(null));
+      _vp.favs.forEach(f => chip((f.isDefault ? '★ ' : '') + f.nome, f.id === _vp.favSel, () => vpFavAplicar(f.id)));
+      const sel = _vp.favs.find(f => f.id === _vp.favSel);
+      const info = vpEl('vp-fav-info');
+      if (sel) { info.textContent = 'Favorito aplicado: ' + sel.nome + '. Pode editar tudo antes de montar o plano.'; info.style.display = 'block'; }
+      else { info.style.display = 'none'; }
+      vpRenderFavGerenciar();
+    }
+
+    function vpFavAplicar(id) {
+      if (id == null) { _vp.favSel = null; _vp.modelo = null; vpRenderFavs(); return; }
+      const f = _vp.favs.find(x => x.id === id);
+      if (!f) return;
+      _vp.favSel = f.id;
+      _vp.modelo = f.modelo || null;
+      if (f.preferencias) _vp.prefs = Object.assign({}, _vp.prefs || VP_PADRAO, f.preferencias);
+      vpEl('vp-instrucoes').value = f.instrucoes || '';
+      vpRenderPrefs();
+      vpRenderFavs();
+    }
+
+    function vpFavGerenciar() {
+      _vp.favManage = !_vp.favManage;
+      _vp.favApagar = null;
+      vpRenderFavGerenciar();
+    }
+
+    function vpRenderFavGerenciar() {
+      const box = vpEl('vp-fav-gerenciar');
+      if (!box) return;
+      box.style.display = _vp.favManage ? 'block' : 'none';
+      box.textContent = '';
+      if (!_vp.favManage) return;
+      _vp.favs.forEach(f => {
+        const r = document.createElement('div'); r.className = 'vp-fav-row';
+        const n = document.createElement('div'); n.className = 'vp-fav-nome'; n.textContent = f.nome; r.appendChild(n);
+        const pad = document.createElement('button'); pad.className = 'vp-mini' + (f.isDefault ? ' on' : '');
+        pad.textContent = f.isDefault ? '★ Padrão' : 'Tornar padrão';
+        pad.onclick = () => vpFavPadrao(f.id, !f.isDefault); r.appendChild(pad);
+        const del = document.createElement('button'); del.className = 'vp-mini del';
+        del.textContent = _vp.favApagar === f.id ? 'Confirmar?' : 'Apagar';
+        del.onclick = () => vpFavApagar(f.id); r.appendChild(del);
+        box.appendChild(r);
+      });
+    }
+
+    async function vpFavPadrao(id, valor) {
+      try {
+        const d = await vpApi('/favorites/' + id, { method: 'PATCH', body: JSON.stringify({ isDefault: valor, subAccountId: vpSubId() || undefined }) });
+        _vp.favs = d.favoritos || _vp.favs;
+        vpRenderFavs();
+      } catch (e) { vpMsg(e.message); }
+    }
+
+    async function vpFavApagar(id) {
+      if (_vp.favApagar !== id) {           // primeiro toque pede confirmação
+        _vp.favApagar = id; vpRenderFavGerenciar();
+        setTimeout(() => { if (_vp.favApagar === id) { _vp.favApagar = null; vpRenderFavGerenciar(); } }, 3500);
+        return;
+      }
+      try {
+        const q = vpSubId() ? ('?subAccountId=' + encodeURIComponent(vpSubId())) : '';
+        const d = await vpApi('/favorites/' + id + q, { method: 'DELETE' });
+        _vp.favs = d.favoritos || [];
+        if (_vp.favSel === id) { _vp.favSel = null; _vp.modelo = null; }
+        _vp.favApagar = null;
+        vpRenderFavs();
+      } catch (e) { vpMsg(e.message); }
+    }
+
+    function vpFavAbrirForm() {
+      const form = vpEl('vp-fav-form');
+      if (form.style.display === 'block') { form.style.display = 'none'; return; }
+      if (_vp.favs.length >= 3) { vpMsg('Você já tem 3 favoritos. Apague um em “Gerenciar”, na tela de preferências, para salvar outro.'); return; }
+      form.style.display = 'block';
+      vpEl('vp-fav-nome').focus();
+    }
+
+    async function vpFavSalvar() {
+      if (!_vp.plano) return;
+      const nome = (vpEl('vp-fav-nome').value || '').trim();
+      if (nome.length < 2) { vpMsg('Dê um nome ao favorito (mínimo 2 letras).'); return; }
+      const bt = vpEl('vp-fav-salvar');
+      bt.disabled = true;
+      try {
+        await vpApi('/favorites', {
+          method: 'POST',
+          body: JSON.stringify({
+            subAccountId: vpSubId() || undefined,
+            nome: nome,
+            preferencias: _vp.prefs,
+            instrucoes: (vpEl('vp-instrucoes').value || '').trim(),
+            modelo: { cenas: _vp.plano.cenas }
+          })
+        });
+        vpEl('vp-fav-nome').value = '';
+        vpEl('vp-fav-form').style.display = 'none';
+        await vpCarregarFavoritos();
+        vpMsg('Favorito salvo ✓ Ele aparece na tela de preferências.', true);
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+      } catch (e) {
+        vpMsg(e.message);
+      } finally { bt.disabled = false; }
     }
 
     async function vpCopiar(tipo, btn) {
