@@ -1628,6 +1628,13 @@
     <div id="vp-v-prefs" style="display:none;padding-top:16px;">
       <div class="vp-prod" id="vp-prod"></div>
 
+      <div class="vc-glass" id="vp-img-card">
+        <div class="vc-glass-title">Imagens de referência</div>
+        <div class="vp-imgs" id="vp-imgs"></div>
+        <div class="vp-hint">Toque no <b>+</b> para somar fotos: a pessoa, o cenário ou um estilo que você quer. Toque na etiqueta para mudar o papel da imagem. Até 4.</div>
+        <input type="file" id="vp-img-input" accept="image/*" multiple style="display:none" onchange="vpImgEscolhidas(this)">
+      </div>
+
       <div class="vc-glass" id="vp-favs-card" style="display:none;">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <div class="vc-glass-title" style="margin-bottom:0;">Favoritos</div>
@@ -2022,6 +2029,15 @@
       background:rgba(255,255,255,0.035); border:1px solid rgba(255,255,255,0.08); border-radius:18px;
     }
     .vp-prod img { width:64px; height:64px; border-radius:12px; object-fit:cover; background:#151515; flex-shrink:0; }
+    .vp-imgs { display:flex; gap:10px; overflow-x:auto; padding:2px 0 4px; -webkit-overflow-scrolling:touch; }
+    .vp-img-t { position:relative; flex:0 0 84px; width:84px; }
+    .vp-img-t .vp-img-f { width:84px; height:84px; border-radius:14px; object-fit:cover; background:#151515; display:block; border:1px solid rgba(255,255,255,0.1); }
+    .vp-img-x { position:absolute; top:-6px; right:-6px; width:22px; height:22px; border-radius:50%; background:#2a2a2a; border:1px solid rgba(255,255,255,0.2); color:#fff; font-size:13px; line-height:20px; text-align:center; cursor:pointer; }
+    .vp-img-papel { margin-top:6px; text-align:center; font-size:11px; font-weight:700; padding:4px 0; border-radius:8px; background:rgba(255,255,255,0.07); color:rgba(255,255,255,0.7); cursor:pointer; user-select:none; }
+    .vp-img-papel.fixo { cursor:default; background:rgba(255,90,90,0.15); color:#ff8a8a; }
+    .vp-img-mais { flex:0 0 84px; width:84px; height:84px; border-radius:14px; border:1.5px dashed rgba(255,255,255,0.25); display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:300; color:rgba(255,255,255,0.55); cursor:pointer; }
+    .vp-img-mais:active { background:rgba(255,255,255,0.06); }
+    .vp-img-mais.off { opacity:0.35; pointer-events:none; }
     .vp-prod-info { flex:1; min-width:0; }
     .vp-prod-nome { font-size:14px; font-weight:700; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
     .vp-prod-preco { font-size:12.5px; color:rgba(255,255,255,0.4); margin-top:3px; }

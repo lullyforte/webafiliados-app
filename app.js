@@ -4122,7 +4122,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       so_final: 'narração só no final', arquivo_separado: 'narração em áudio separado'
     };
     const VP_TIPO = { gancho: 'Gancho', desenvolvimento: 'Desenvolvimento', cta: 'Chamada final' };
-    let _vp = { product: null, prefs: null, plano: null, view: 'link', ocupado: false, subId: null, timer: null, msgTimer: null, chat: [], chatBusy: false, favs: [], favSel: null, modelo: null, favManage: false, favApagar: null };
+    let _vp = { product: null, prefs: null, plano: null, view: 'link', ocupado: false, subId: null, timer: null, msgTimer: null, chat: [], chatBusy: false, favs: [], favSel: null, modelo: null, favManage: false, favApagar: null, imagens: [] };
 
     function vpEl(id) { return document.getElementById(id); }
     document.addEventListener('input', function (e) {
@@ -4229,7 +4229,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         _vp.plano = null;
         _vp.chat = [];
         try { localStorage.removeItem('wa_draft_vplink'); } catch (e) {}
-        _vp.favSel = null; _vp.modelo = null;
+        _vp.favSel = null; _vp.modelo = null; _vp.imagens = [];
         vpRenderProduto();
         vpMostrar('prefs');
         vpCarregarDefaults().then(() => vpCarregarFavoritos()).then(() => {
@@ -4264,8 +4264,73 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       }
       box.appendChild(info);
       const trocar = document.createElement('div'); trocar.className = 'vp-prod-trocar'; trocar.textContent = 'Trocar';
-      trocar.onclick = function () { _vp.product = null; _vp.plano = null; _vp.chat = []; _vp.favSel = null; _vp.modelo = null; vpEl('vp-link').value = ''; vpMostrar('link'); };
+      trocar.onclick = function () { _vp.product = null; _vp.plano = null; _vp.chat = []; _vp.favSel = null; _vp.modelo = null; _vp.imagens = []; vpEl('vp-link').value = ''; vpMostrar('link'); };
       box.appendChild(trocar);
+      vpRenderImagens();
+    }
+
+    // ── Imagens de referência (o "+" do Create/Flow) ─────────────────
+    const VP_IMG_MAX = 4;
+    const VP_PAPEIS = ['pessoa', 'cenario', 'estilo', 'produto'];
+    const VP_PAPEL_ROTULO = { pessoa: 'Pessoa', cenario: 'Cenário', estilo: 'Estilo', produto: 'Produto' };
+
+    function vpRenderImagens() {
+      const box = vpEl('vp-imgs');
+      if (!box) return;
+      box.textContent = '';
+      const p = _vp.product;
+      if (p && p.imageUrl && /^https:\/\//i.test(p.imageUrl)) {
+        const t = document.createElement('div'); t.className = 'vp-img-t';
+        const im = document.createElement('img'); im.className = 'vp-img-f'; im.src = p.imageUrl; im.alt = '';
+        const l = document.createElement('div'); l.className = 'vp-img-papel fixo'; l.textContent = 'Principal';
+        t.appendChild(im); t.appendChild(l); box.appendChild(t);
+      }
+      _vp.imagens.forEach(function (img) {
+        const t = document.createElement('div'); t.className = 'vp-img-t';
+        const im = document.createElement('img'); im.className = 'vp-img-f'; im.src = img.dataUrl; im.alt = '';
+        const x = document.createElement('div'); x.className = 'vp-img-x'; x.textContent = '×';
+        x.onclick = function () { _vp.imagens = _vp.imagens.filter(function (o) { return o.id !== img.id; }); vpRenderImagens(); };
+        const l = document.createElement('div'); l.className = 'vp-img-papel'; l.textContent = VP_PAPEL_ROTULO[img.papel];
+        l.onclick = function () { img.papel = VP_PAPEIS[(VP_PAPEIS.indexOf(img.papel) + 1) % VP_PAPEIS.length]; vpRenderImagens(); };
+        t.appendChild(im); t.appendChild(x); t.appendChild(l); box.appendChild(t);
+      });
+      const mais = document.createElement('div');
+      mais.className = 'vp-img-mais' + (_vp.imagens.length >= VP_IMG_MAX ? ' off' : '');
+      mais.textContent = '+';
+      mais.onclick = function () { vpEl('vp-img-input').click(); };
+      box.appendChild(mais);
+    }
+
+    // Reduz a foto no aparelho (lado maior 1024 px, JPEG) antes de guardar.
+    function vpReduzirImagem(file) {
+      return new Promise(function (resolve, reject) {
+        const url = URL.createObjectURL(file);
+        const im = new Image();
+        im.onload = function () {
+          const esc = Math.min(1, 1024 / Math.max(im.width, im.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(im.width * esc); c.height = Math.round(im.height * esc);
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          resolve(c.toDataURL('image/jpeg', 0.82));
+        };
+        im.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Não consegui abrir essa imagem.')); };
+        im.src = url;
+      });
+    }
+
+    async function vpImgEscolhidas(input) {
+      const arquivos = Array.prototype.slice.call(input.files || []);
+      input.value = '';
+      for (const f of arquivos) {
+        if (_vp.imagens.length >= VP_IMG_MAX) { vpMsg('Máximo de ' + VP_IMG_MAX + ' imagens extras.'); break; }
+        if (!/^image\//.test(f.type)) continue;
+        try {
+          const dataUrl = await vpReduzirImagem(f);
+          _vp.imagens.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), dataUrl: dataUrl, papel: 'pessoa' });
+        } catch (e) { vpMsg(e.message); }
+      }
+      vpRenderImagens();
     }
 
     function vpPick(el) {
@@ -4321,6 +4386,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         instrucoes: (vpEl('vp-instrucoes').value || '').trim()
       };
       if (_vp.modelo) body.modelo = _vp.modelo;
+      if (_vp.imagens.length) body.imagens = _vp.imagens.map(function (i) { return { papel: i.papel }; });
       vpMostrar('loading');
       vpIniciarCarregando();
       try {
