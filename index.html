@@ -1574,6 +1574,144 @@
     </div>
   </div>
 
+
+  <!-- ══ CRIAR VÍDEO — ESCOLHER COMO COMEÇAR ═══════════════════════════ -->
+  <div id="videoModeSection" style="display:none;">
+    <div class="inner-header">
+      <div class="inner-header-btn" onclick="showDash()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div>
+      <span class="inner-header-title">Criar Vídeo</span>
+      <div class="inner-header-btn" onclick="showDash()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9a1 1 0 0 0 1 1H9a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1h2.5a1 1 0 0 0 1-1v-9"/></svg></div>
+    </div>
+    <div style="padding:16px;">
+      <div class="vp-lead">Como você quer começar?</div>
+      <div class="ae-actions">
+        <div class="ae-action" onclick="showVideoPlanScreen()">
+          <div class="ae-action-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></svg></div>
+          <div class="ae-action-text">
+            <div class="ae-action-title">Colar Link do Produto</div>
+            <div class="ae-action-sub">Cole o link da Shopee e a IA monta o plano do vídeo: cenas, prompts e narração.</div>
+          </div>
+          <svg class="ae-action-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </div>
+        <div class="ae-action" onclick="showVideoCreatorScreen({direto:true})">
+          <div class="ae-action-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
+          <div class="ae-action-text">
+            <div class="ae-action-title">Descrever o vídeo</div>
+            <div class="ae-action-sub">Já sabe o que quer? Escreva o pedido e a IA cria o roteiro.</div>
+          </div>
+          <svg class="ae-action-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ CRIAR VÍDEO — PLANO A PARTIR DO LINK DO PRODUTO ═══════════════ -->
+  <div id="videoPlanSection" style="display:none;padding-bottom:40px;">
+    <div class="inner-header">
+      <div class="inner-header-btn" onclick="vpVoltar()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div>
+      <span class="inner-header-title">Criar Vídeo</span>
+      <div class="inner-header-btn" onclick="showDash()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9a1 1 0 0 0 1 1H9a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1h2.5a1 1 0 0 0 1-1v-9"/></svg></div>
+    </div>
+    <div id="vp-msg" class="vp-erro" style="display:none;margin:12px 16px 0;"></div>
+
+    <!-- 1. LINK -->
+    <div id="vp-v-link" style="padding-top:16px;">
+      <div class="vc-glass">
+        <div class="vc-glass-title">Link do produto</div>
+        <input id="vp-link" class="vp-input" type="url" inputmode="url" autocomplete="off" placeholder="Cole aqui o link do produto da Shopee">
+        <div class="vp-hint">Copie o link do produto no app da Shopee e cole aqui.</div>
+      </div>
+      <div style="margin:0 16px;"><button class="vc-btn-gerar" id="vp-btn-link" onclick="vpBuscarProduto()">Buscar produto</button></div>
+    </div>
+
+    <!-- 2. PREFERÊNCIAS -->
+    <div id="vp-v-prefs" style="display:none;padding-top:16px;">
+      <div class="vp-prod" id="vp-prod"></div>
+
+      <div class="vc-glass">
+        <div class="vc-glass-title">Pessoas no vídeo</div>
+        <div class="vc-chip-row" data-key="presenca_humana"><div class="vc-chip" data-value="sem_humano" onclick="vpPick(this)">Sem pessoas</div><div class="vc-chip" data-value="mao_segurando" onclick="vpPick(this)">Só as mãos</div><div class="vc-chip" data-value="pessoa_usando" onclick="vpPick(this)">Pessoa usando</div></div>
+        <div id="vp-bloco-pessoa">
+          <div class="vp-label">Quem aparece</div>
+          <div class="vc-chip-row" data-key="genero_pessoa"><div class="vc-chip" data-value="mulher" onclick="vpPick(this)">Mulher</div><div class="vc-chip" data-value="homem" onclick="vpPick(this)">Homem</div><div class="vc-chip" data-value="indiferente" onclick="vpPick(this)">Tanto faz</div></div>
+          <div class="vp-label">Idade</div>
+          <div class="vc-chip-row" data-key="idade_pessoa"><div class="vc-chip" data-value="jovem" onclick="vpPick(this)">Jovem</div><div class="vc-chip" data-value="adulto" onclick="vpPick(this)">Adulto</div><div class="vc-chip" data-value="maduro" onclick="vpPick(this)">Maduro</div><div class="vc-chip" data-value="indiferente" onclick="vpPick(this)">Tanto faz</div></div>
+          <div class="vp-label">Perfil</div>
+          <div class="vc-chip-row" data-key="perfil"><div class="vc-chip" data-value="pessoa_comum" onclick="vpPick(this)">Pessoa comum</div><div class="vc-chip" data-value="influencer" onclick="vpPick(this)">Influencer</div><div class="vc-chip" data-value="profissional_da_area" onclick="vpPick(this)">Profissional da área</div></div>
+          <div class="vp-label">Câmera</div>
+          <div class="vc-chip-row" data-key="perspectiva"><div class="vc-chip" data-value="terceira_pessoa" onclick="vpPick(this)">Terceira pessoa</div><div class="vc-chip" data-value="primeira_pessoa" onclick="vpPick(this)">Primeira pessoa</div></div>
+          <div class="vp-toggle-row"><div><div class="vp-toggle-title">Interage com o produto</div><div class="vp-sub">A pessoa pega, usa ou mostra o produto</div></div><div class="vc-toggle" data-key="interacao_produto" onclick="vpToggle(this)"></div></div>
+        </div>
+      </div>
+
+      <div class="vc-glass">
+        <div class="vc-glass-title">Estilo</div>
+        <div class="vc-chip-row" data-key="estilo_video"><div class="vc-chip" data-value="dinamico" onclick="vpPick(this)">Dinâmico</div><div class="vc-chip" data-value="minimalista" onclick="vpPick(this)">Minimalista</div><div class="vc-chip" data-value="cinematico" onclick="vpPick(this)">Cinematográfico</div><div class="vc-chip" data-value="elegante" onclick="vpPick(this)">Elegante</div><div class="vc-chip" data-value="lifestyle" onclick="vpPick(this)">Lifestyle</div></div>
+      </div>
+
+      <div class="vc-glass">
+        <div class="vc-glass-title">Narração e música</div>
+        <div class="vc-chip-row" data-key="narracao_modo"><div class="vc-chip" data-value="nenhuma" onclick="vpPick(this)">Sem narração</div><div class="vc-chip" data-value="por_cena" onclick="vpPick(this)">Por cena</div><div class="vc-chip" data-value="so_final" onclick="vpPick(this)">Só no final</div><div class="vc-chip" data-value="arquivo_separado" onclick="vpPick(this)">Áudio separado</div></div>
+        <div id="vp-bloco-voz">
+          <div class="vp-label">Voz</div>
+          <div class="vc-chip-row" data-key="voz"><div class="vc-chip" data-value="feminina" onclick="vpPick(this)">Feminina</div><div class="vc-chip" data-value="masculina" onclick="vpPick(this)">Masculina</div></div>
+        </div>
+        <div class="vp-toggle-row"><div><div class="vp-toggle-title">Música</div><div class="vp-sub">Em breve</div></div><div class="vc-toggle" data-key="musica" onclick="vpToggle(this)"></div></div>
+        <div id="vp-musica-aviso" class="vp-hint" style="display:none;">A música ainda não está disponível: o vídeo sairá sem música.</div>
+      </div>
+
+      <div class="vc-glass">
+        <div class="vc-glass-title">Cenas</div>
+        <div class="vc-chip-row" data-key="n_cenas" data-num="1"><div class="vc-chip" data-value="1" onclick="vpPick(this)">1</div><div class="vc-chip" data-value="2" onclick="vpPick(this)">2</div><div class="vc-chip" data-value="3" onclick="vpPick(this)">3</div><div class="vc-chip" data-value="4" onclick="vpPick(this)">4</div><div class="vc-chip" data-value="5" onclick="vpPick(this)">5</div><div class="vc-chip" data-value="6" onclick="vpPick(this)">6</div></div>
+        <div id="vp-total" class="vp-hint"></div>
+        <div class="vp-label">Continuidade</div>
+        <div class="vc-chip-row" data-key="continuidade"><div class="vc-chip" data-value="cenas_independentes" onclick="vpPick(this)">Cenas independentes</div><div class="vc-chip" data-value="mesma_pessoa" onclick="vpPick(this)">Mesma pessoa em sequência</div></div>
+        <div class="vp-hint">“Mesma pessoa” mantém o cenário, mas pode perder qualidade a cada cena.</div>
+      </div>
+
+      <div class="vc-glass">
+        <div class="vc-glass-title">Instruções para a IA (opcional)</div>
+        <textarea id="vp-instrucoes" class="vc-textarea" maxlength="600" placeholder="Ex.: mãe mostrando para a filha, tom divertido. Quanto mais claro, melhor."></textarea>
+      </div>
+
+      <div style="margin:0 16px;"><button class="vc-btn-gerar" onclick="vpMontarPlano()">Montar plano do vídeo</button></div>
+    </div>
+
+    <!-- 3. CARREGANDO -->
+    <div id="vp-v-loading" style="display:none;">
+      <div class="vc-gerando-wrap">
+        <div class="vp-spinner"></div>
+        <div style="font-size:1.4rem;font-weight:800;letter-spacing:-0.4px;text-align:center;margin-top:22px;">Montando o plano</div>
+        <div id="vp-loading-txt" style="font-size:13px;color:rgba(255,255,255,0.4);margin-top:8px;text-align:center;">Lendo o produto…</div>
+      </div>
+    </div>
+
+    <!-- 4. PLANO -->
+    <div id="vp-v-plano" style="display:none;padding-top:16px;">
+      <div class="vc-glass">
+        <div class="vc-glass-title">O que a IA entendeu</div>
+        <div id="vp-entendimento" class="vp-texto"></div>
+        <div id="vp-resumo" class="vp-hint" style="margin-top:10px;"></div>
+      </div>
+      <div id="vp-alerta" class="vp-alerta" style="display:none;"></div>
+      <div id="vp-avisos" style="margin:0 20px 10px;"></div>
+      <div id="vp-cenas"></div>
+
+      <div class="vc-glass">
+        <div class="vc-glass-title">Pedir um ajuste</div>
+        <input id="vp-ajuste" class="vp-input" type="text" maxlength="400" placeholder="Ex.: deixa a cena 2 mais engraçada">
+        <button class="vc-btn-secondary" style="margin-top:12px;" id="vp-btn-ajuste" onclick="vpAjustar()">Ajustar plano</button>
+      </div>
+
+      <div style="margin:0 16px;display:flex;flex-direction:column;gap:10px;">
+        <button class="vc-btn-gerar" onclick="vpCopiar('prompts',this)">Copiar prompts das cenas</button>
+        <button class="vc-btn-secondary" onclick="vpCopiar('narracao',this)" id="vp-btn-narr">Copiar narração</button>
+        <button class="vc-btn-secondary" style="opacity:.45;cursor:not-allowed;" disabled>Gerar vídeo automático · em breve</button>
+        <button class="vc-btn-secondary" onclick="vpMostrar('prefs')">Mudar preferências</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ══ CRIADOR DE VÍDEO IA — DESIGN PREMIUM ════════════════════════════ -->
   <div id="videoCreatorSection" style="display:none;">
     <div class="inner-header">
@@ -1836,6 +1974,55 @@
       transition:all 0.2s;
     }
     .vc-btn-secondary:hover { border-color:rgba(255,255,255,0.2); color:#fff; }
+
+
+    /* ── CRIAR VÍDEO · PLANEJADOR (vp-*) ── */
+    .vp-lead { font-size:18px; font-weight:800; margin:4px 2px 14px; letter-spacing:-0.3px; }
+    .vp-input {
+      width:100%; box-sizing:border-box; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.08);
+      border-radius:14px; padding:14px 16px; color:#fff; font-size:15px; font-family:inherit; outline:none;
+      transition:border-color 0.2s;
+    }
+    .vp-input:focus { border-color:rgba(255,31,31,0.4); }
+    .vp-input::placeholder { color:rgba(255,255,255,0.2); }
+    .vp-hint { font-size:12px; color:rgba(255,255,255,0.3); margin-top:8px; line-height:1.4; }
+    .vp-sub { font-size:12px; color:rgba(255,255,255,0.3); margin-top:2px; }
+    .vp-label { font-size:11.5px; font-weight:700; color:rgba(255,255,255,0.35); letter-spacing:0.6px; text-transform:uppercase; margin:16px 0 8px; }
+    .vp-erro {
+      background:rgba(255,31,31,0.08); border:1px solid rgba(255,31,31,0.3); color:#ff8a8a;
+      border-radius:14px; padding:12px 14px; font-size:13.5px; line-height:1.4;
+    }
+    .vp-alerta {
+      margin:0 16px 14px; background:rgba(255,184,0,0.08); border:1px solid rgba(255,184,0,0.35);
+      color:#ffd37a; border-radius:16px; padding:14px 16px; font-size:13.5px; line-height:1.45;
+    }
+    .vp-prod {
+      display:flex; align-items:center; gap:14px; margin:0 16px 14px; padding:12px;
+      background:rgba(255,255,255,0.035); border:1px solid rgba(255,255,255,0.08); border-radius:18px;
+    }
+    .vp-prod img { width:64px; height:64px; border-radius:12px; object-fit:cover; background:#151515; flex-shrink:0; }
+    .vp-prod-info { flex:1; min-width:0; }
+    .vp-prod-nome { font-size:14px; font-weight:700; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .vp-prod-preco { font-size:12.5px; color:rgba(255,255,255,0.4); margin-top:3px; }
+    .vp-prod-trocar { font-size:12.5px; font-weight:700; color:#ff5a5a; cursor:pointer; padding:6px 4px; flex-shrink:0; }
+    .vp-toggle-row { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:16px; }
+    .vp-toggle-title { font-size:14px; font-weight:600; }
+    .vp-texto { font-size:14.5px; line-height:1.55; color:rgba(255,255,255,0.85); }
+    .vp-ta {
+      width:100%; box-sizing:border-box; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.08);
+      border-radius:12px; padding:12px 14px; color:#fff; font-size:14px; font-family:inherit; line-height:1.5;
+      resize:vertical; outline:none;
+    }
+    .vp-ta:focus { border-color:rgba(255,31,31,0.4); }
+    .vp-det { margin-top:12px; }
+    .vp-det summary { font-size:13px; font-weight:700; color:rgba(255,255,255,0.5); cursor:pointer; padding:6px 0; }
+    .vp-det[open] summary { color:#ff5a5a; }
+    .vp-spinner {
+      width:64px; height:64px; border-radius:50%; margin-top:28px;
+      border:4px solid rgba(255,255,255,0.06); border-top-color:#ff1f1f;
+      animation:vp-gira 0.9s linear infinite;
+    }
+    @keyframes vp-gira { to { transform:rotate(360deg); } }
 
     /* ── TELA GERANDO ── */
     .vc-gerando-wrap {

@@ -211,6 +211,7 @@
         if (!st || !st.at || Date.now() - st.at > 2 * 60 * 60 * 1000) { localStorage.removeItem('wa_last_screen'); return false; }
         if (st.name === 'link')   { showLinkAnuncioScreen();   return true; }
         if (st.name === 'pincar') { showPincarAnuncioScreen(); return true; }
+        if (st.name === 'vplink') { showVideoPlanScreen(); return true; }
       } catch(e) {}
       return false;
     }
@@ -237,7 +238,7 @@
 
     function hideAllCards() {
       try { localStorage.removeItem('wa_last_screen'); } catch(e) {}
-      ['loginSection','registerSection','dashSection','accountSection','pushSection','promptSection','packageSection','uploadSection','settingsMenuSection','settingsSection','apiAfiliadoSection','onboardingSection','aiSettingsSection','pincarAnuncioSection','linkAnuncioSection','searchNowSection','aiEditSection','promptsListSection','promptDetailSection','anuncioExpressSection','videosPublicadosSection','videoCreatorSection','appsSection'].forEach(id => {
+      ['videoModeSection','videoPlanSection','loginSection','registerSection','dashSection','accountSection','pushSection','promptSection','packageSection','uploadSection','settingsMenuSection','settingsSection','apiAfiliadoSection','onboardingSection','aiSettingsSection','pincarAnuncioSection','linkAnuncioSection','searchNowSection','aiEditSection','promptsListSection','promptDetailSection','anuncioExpressSection','videosPublicadosSection','videoCreatorSection','appsSection'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
       });
@@ -966,7 +967,7 @@
       _subAccounts = [];
       _activeSubAccount = null;
       try { sessionStorage.removeItem('wa_active_sub'); } catch(e) {}
-      try { localStorage.removeItem('wa_active_sub'); localStorage.removeItem('wa_draft_link'); localStorage.removeItem('wa_last_screen'); } catch(e) {}
+      try { localStorage.removeItem('wa_active_sub'); localStorage.removeItem('wa_draft_vplink'); localStorage.removeItem('wa_draft_link'); localStorage.removeItem('wa_last_screen'); } catch(e) {}
       localStorage.removeItem('wa_session');
       document.body.classList.add('pre-login');
       hideAllCards();
@@ -3269,7 +3270,7 @@ function showSearchNowScreen() {
 
     function openVideoCreatorFromProduct(p) {
       // Abre o Criador de Vídeo pré-preenchido com dados do produto
-      showVideoCreatorScreen();
+      showVideoCreatorScreen({ direto: true });
 
       // Guarda o produto vinculado — necessário para, ao final, criar o
       // pacote de verdade (content + package) e liberar o upload do vídeo
@@ -3307,7 +3308,9 @@ function showSearchNowScreen() {
       }
     }
 
-    function showVideoCreatorScreen() {
+    function showVideoCreatorScreen(opts) {
+      // Sem opções: mostra a escolha (colar link ou descrever). {direto:true}: fluxo antigo.
+      if (!(opts && opts.direto)) { showVideoModeScreen(); return; }
       try {
         hideAllCards();
         const sec = document.getElementById('videoCreatorSection');
@@ -4100,3 +4103,299 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
     }
 
   
+
+
+    // ═══════════════════════════════════════════════════════════════
+    // CRIAR VÍDEO · PLANEJADOR  (link do produto → plano de cenas)
+    // Só texto: monta o plano (cenas, prompts em inglês, narração) para o
+    // afiliado revisar. A geração automática do vídeo ainda não está ligada.
+    // Backend: /api/videoplan  (ver PLANO_MESTRE_KAGGLE_AFILIA.md, seção 16)
+    // ═══════════════════════════════════════════════════════════════
+    const VP_PADRAO = {
+      presenca_humana: 'mao_segurando', genero_pessoa: 'indiferente', idade_pessoa: 'adulto',
+      estilo_video: 'dinamico', perspectiva: 'terceira_pessoa', perfil: 'pessoa_comum',
+      interacao_produto: true, narracao_modo: 'por_cena', voz: 'feminina', musica: false,
+      n_cenas: 4, continuidade: 'cenas_independentes'
+    };
+    const VP_ROTULO_NARRACAO = {
+      nenhuma: 'sem narração', por_cena: 'narração por cena',
+      so_final: 'narração só no final', arquivo_separado: 'narração em áudio separado'
+    };
+    const VP_TIPO = { gancho: 'Gancho', desenvolvimento: 'Desenvolvimento', cta: 'Chamada final' };
+    let _vp = { product: null, prefs: null, plano: null, view: 'link', ocupado: false, subId: null, timer: null, msgTimer: null };
+
+    function vpEl(id) { return document.getElementById(id); }
+    document.addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'vp-link') {
+        try { localStorage.setItem('wa_draft_vplink', e.target.value); } catch (err) {}
+      }
+    });
+
+    function vpMsg(texto) {
+      const el = vpEl('vp-msg');
+      if (!el) return;
+      clearTimeout(_vp.msgTimer);
+      if (!texto) { el.style.display = 'none'; return; }
+      el.textContent = texto;
+      el.style.display = 'block';
+      _vp.msgTimer = setTimeout(() => { el.style.display = 'none'; }, 9000);
+    }
+
+    async function vpApi(path, opts) {
+      if (!SESSION || !SESSION.token) throw new Error('Sua sessão expirou. Entre de novo.');
+      const res = await fetch(API + '/api/videoplan' + path, Object.assign({
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SESSION.token }
+      }, opts || {}));
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (res.status === 401) throw new Error('Sua sessão expirou. Entre de novo.');
+      if (!res.ok) throw new Error(data.error || ('Erro ' + res.status));
+      return data;
+    }
+
+    function showVideoModeScreen() {
+      hideAllCards();
+      const sec = vpEl('videoModeSection');
+      if (sec) sec.style.display = 'block';
+      vpEl('bottomNav').style.display = 'flex';
+      vpEl('headerActions').style.display = 'flex';
+      setActiveNav('navVideoIA');
+    }
+
+    function showVideoPlanScreen() {
+      hideAllCards();
+      vpEl('videoPlanSection').style.display = 'block';
+      vpEl('bottomNav').style.display = 'flex';
+      vpEl('headerActions').style.display = 'flex';
+      setActiveNav('navVideoIA');
+      vpMsg('');
+      vpMostrar(_vp.product ? 'prefs' : 'link');
+      vpCarregarDefaults();
+    }
+
+    function vpMostrar(v) {
+      ['link', 'prefs', 'loading', 'plano'].forEach(x => {
+        const el = vpEl('vp-v-' + x);
+        if (el) el.style.display = (x === v) ? 'block' : 'none';
+      });
+      _vp.view = v;
+      if (v === 'link') {
+        _saveLastScreen('vplink');
+        const li = vpEl('vp-link');
+        if (li && !li.value) { try { const d = localStorage.getItem('wa_draft_vplink'); if (d) li.value = d; } catch (e) {} }
+      }
+      try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) {}
+    }
+
+    function vpVoltar() {
+      if (_vp.view === 'loading') return;
+      if (_vp.view === 'plano') return vpMostrar('prefs');
+      if (_vp.view === 'prefs') return vpMostrar('link');
+      showVideoModeScreen();
+    }
+
+    async function vpCarregarDefaults() {
+      try { await _ensureSubAccounts(); } catch (e) {}
+      const subId = _activeSubAccount ? _activeSubAccount.id : null;
+      // Trocou de sub-conta: recarrega os padrões dela
+      if (_vp.prefs && _vp.subId === subId) { vpRenderPrefs(); return; }
+      try {
+        const q = subId ? ('?subAccountId=' + encodeURIComponent(subId)) : '';
+        const d = await vpApi('/defaults' + q);
+        _vp.prefs = Object.assign({}, VP_PADRAO, d.preferencias || {});
+      } catch (e) {
+        _vp.prefs = Object.assign({}, VP_PADRAO);
+        vpMsg('Não consegui carregar seus padrões. Usei os padrões do app.');
+      }
+      _vp.subId = subId;
+      vpRenderPrefs();
+    }
+
+    async function vpBuscarProduto() {
+      if (_vp.ocupado) return;
+      const link = (vpEl('vp-link').value || '').trim();
+      if (!link) { vpMsg('Cole o link do produto.'); return; }
+      const btn = vpEl('vp-btn-link');
+      _vp.ocupado = true; btn.disabled = true; btn.textContent = 'Buscando produto…';
+      vpMsg('');
+      try {
+        try { await _ensureSubAccounts(); } catch (e) {}
+        const d = await vpApi('/product', {
+          method: 'POST',
+          body: JSON.stringify({ link: link, subAccountId: _activeSubAccount ? _activeSubAccount.id : undefined })
+        });
+        _vp.product = d.product;
+        _vp.plano = null;
+        try { localStorage.removeItem('wa_draft_vplink'); } catch (e) {}
+        vpRenderProduto();
+        vpMostrar('prefs');
+        vpCarregarDefaults();
+      } catch (e) {
+        vpMsg(e.message);
+      } finally {
+        _vp.ocupado = false; btn.disabled = false; btn.textContent = 'Buscar produto';
+      }
+    }
+
+    function vpRenderProduto() {
+      const box = vpEl('vp-prod');
+      const p = _vp.product;
+      box.textContent = '';
+      if (!p) return;
+      if (p.imageUrl && /^https:\/\//i.test(p.imageUrl)) {
+        const img = document.createElement('img');
+        img.src = p.imageUrl; img.alt = '';
+        box.appendChild(img);
+      }
+      const info = document.createElement('div'); info.className = 'vp-prod-info';
+      const nome = document.createElement('div'); nome.className = 'vp-prod-nome'; nome.textContent = p.name || 'Produto';
+      info.appendChild(nome);
+      const preco = Number(p.price);
+      if (preco > 0) {
+        const pr = document.createElement('div'); pr.className = 'vp-prod-preco';
+        pr.textContent = 'R$ ' + preco.toFixed(2).replace('.', ',');
+        info.appendChild(pr);
+      }
+      box.appendChild(info);
+      const trocar = document.createElement('div'); trocar.className = 'vp-prod-trocar'; trocar.textContent = 'Trocar';
+      trocar.onclick = function () { _vp.product = null; _vp.plano = null; vpEl('vp-link').value = ''; vpMostrar('link'); };
+      box.appendChild(trocar);
+    }
+
+    function vpPick(el) {
+      const row = el.parentElement;
+      let v = el.dataset.value;
+      if (row.dataset.num) v = parseInt(v, 10);
+      _vp.prefs[row.dataset.key] = v;
+      vpRenderPrefs();
+    }
+
+    function vpToggle(el) {
+      const k = el.dataset.key;
+      _vp.prefs[k] = !_vp.prefs[k];
+      vpRenderPrefs();
+    }
+
+    function vpRenderPrefs() {
+      const p = _vp.prefs;
+      if (!p) return;
+      document.querySelectorAll('#vp-v-prefs [data-key]').forEach(el => {
+        const k = el.dataset.key;
+        if (el.classList.contains('vc-chip-row')) {
+          const v = String(p[k]);
+          el.querySelectorAll('.vc-chip').forEach(c => c.classList.toggle('active', c.dataset.value === v));
+        } else if (el.classList.contains('vc-toggle')) {
+          el.classList.toggle('on', !!p[k]);
+        }
+      });
+      vpEl('vp-bloco-pessoa').style.display = p.presenca_humana === 'sem_humano' ? 'none' : 'block';
+      vpEl('vp-bloco-voz').style.display = p.narracao_modo === 'nenhuma' ? 'none' : 'block';
+      vpEl('vp-musica-aviso').style.display = p.musica ? 'block' : 'none';
+      vpEl('vp-total').textContent = p.n_cenas + (p.n_cenas === 1 ? ' cena' : ' cenas') + ' · cerca de ' + (p.n_cenas * 4) + ' segundos';
+    }
+
+    function vpIniciarCarregando() {
+      const frases = ['Lendo o produto…', 'Pensando nas cenas…', 'Escrevendo os prompts…', 'Ajustando a narração…', 'Quase pronto…'];
+      let i = 0;
+      const el = vpEl('vp-loading-txt');
+      el.textContent = frases[0];
+      clearInterval(_vp.timer);
+      _vp.timer = setInterval(() => { i = Math.min(i + 1, frases.length - 1); el.textContent = frases[i]; }, 4500);
+    }
+
+    async function vpMontarPlano(ajuste) {
+      if (_vp.ocupado || !_vp.product) return;
+      _vp.ocupado = true;
+      vpMsg('');
+      const veioDoPlano = _vp.view === 'plano';
+      const body = {
+        productId: _vp.product.id,
+        subAccountId: _activeSubAccount ? _activeSubAccount.id : undefined,
+        preferencias: _vp.prefs,
+        instrucoes: (vpEl('vp-instrucoes').value || '').trim()
+      };
+      if (ajuste && _vp.plano) {
+        body.planoAtual = { cenas: _vp.plano.cenas };
+        body.ajuste = ajuste;
+      }
+      vpMostrar('loading');
+      vpIniciarCarregando();
+      try {
+        const d = await vpApi('/plan', { method: 'POST', body: JSON.stringify(body) });
+        _vp.plano = d.plano;
+        vpRenderPlano();
+        vpMostrar('plano');
+        if (ajuste) vpEl('vp-ajuste').value = '';
+      } catch (e) {
+        vpMostrar(veioDoPlano ? 'plano' : 'prefs');
+        vpMsg(e.message);
+      } finally {
+        clearInterval(_vp.timer);
+        _vp.ocupado = false;
+      }
+    }
+
+    function vpAjustar() {
+      const txt = (vpEl('vp-ajuste').value || '').trim();
+      if (!txt) { vpMsg('Escreva o ajuste que você quer.'); return; }
+      vpMontarPlano(txt);
+    }
+
+    function vpRenderPlano() {
+      const p = _vp.plano;
+      if (!p) return;
+      vpEl('vp-entendimento').textContent = p.entendimento || 'Plano pronto.';
+      const modo = p.narracao ? p.narracao.modo : 'nenhuma';
+      vpEl('vp-resumo').textContent = p.cenas.length + (p.cenas.length === 1 ? ' cena' : ' cenas') + ' · cerca de ' +
+        p.duracao_total_s + ' s · ' + (VP_ROTULO_NARRACAO[modo] || '');
+      const al = vpEl('vp-alerta');
+      if (p.alerta) { al.textContent = '⚠️ ' + p.alerta; al.style.display = 'block'; } else { al.style.display = 'none'; }
+      const av = vpEl('vp-avisos');
+      av.textContent = '';
+      (p.avisos || []).forEach(t => {
+        const d = document.createElement('div'); d.className = 'vp-hint'; d.textContent = 'ℹ️ ' + t; av.appendChild(d);
+      });
+      vpEl('vp-btn-narr').style.display = modo === 'nenhuma' ? 'none' : 'flex';
+
+      const ultima = p.cenas.length - 1;
+      vpEl('vp-cenas').innerHTML = p.cenas.map((c, i) => {
+        const mostraNarr = modo !== 'nenhuma' && (modo !== 'so_final' || i === ultima);
+        return '<div class="vc-glass">' +
+          '<div class="vc-glass-title">Cena ' + c.n + ' · ' + escapeHtml(VP_TIPO[c.tipo] || '') + ' · ' + c.segundos + ' s</div>' +
+          (mostraNarr
+            ? '<div class="vp-label" style="margin-top:0;">🎙️ Narração</div>' +
+              '<textarea class="vp-ta" rows="2" maxlength="140" oninput="vpEditCena(' + i + ',\'narracao_pt\',this.value)">' + escapeHtml(c.narracao_pt) + '</textarea>'
+            : '') +
+          '<details class="vp-det"><summary>Ver / editar prompt da cena</summary>' +
+          '<textarea class="vp-ta" rows="6" maxlength="420" oninput="vpEditCena(' + i + ',\'prompt_en\',this.value)">' + escapeHtml(c.prompt_en) + '</textarea></details>' +
+          '</div>';
+      }).join('');
+    }
+
+    function vpEditCena(i, campo, valor) {
+      if (_vp.plano && _vp.plano.cenas[i]) _vp.plano.cenas[i][campo] = valor;
+    }
+
+    async function vpCopiar(tipo, btn) {
+      const p = _vp.plano;
+      if (!p) return;
+      let texto;
+      if (tipo === 'prompts') {
+        texto = p.cenas.map(c => 'CENA ' + c.n + ' (' + c.segundos + 's)\n' + c.prompt_en).join('\n\n');
+      } else {
+        texto = p.cenas.map(c => (c.narracao_pt || '').trim()).filter(Boolean).join('\n');
+      }
+      let ok = false;
+      try { await navigator.clipboard.writeText(texto); ok = true; } catch (e) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = texto; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e2) {}
+      }
+      const original = btn.textContent;
+      btn.textContent = ok ? 'Copiado ✓' : 'Não consegui copiar';
+      setTimeout(() => { btn.textContent = original; }, 1800);
+    }
