@@ -1734,7 +1734,8 @@
           <button class="vc-btn-gerar" style="margin-top:12px;" id="vp-fav-salvar" onclick="vpFavSalvar()">Salvar favorito</button>
         </div>
         <button class="vc-btn-secondary" onclick="vpCopiar('narracao',this)" id="vp-btn-narr">Copiar narração</button>
-        <button class="vc-btn-secondary" style="opacity:.45;cursor:not-allowed;" disabled>Gerar vídeo automático · em breve</button>
+        <button class="vc-btn-gerar" id="vp-btn-gerar" onclick="vgGerar()">▶ Gerar vídeo no Kaggle</button>
+        <div id="vp-gen" class="vg-box" style="display:none;"></div>
         <button class="vc-btn-secondary" onclick="vpMostrar('prefs')">Mudar preferências</button>
       </div>
     </div>
@@ -2038,6 +2039,15 @@
     .vp-img-mais { flex:0 0 84px; width:84px; height:84px; border-radius:14px; border:1.5px dashed rgba(255,255,255,0.25); display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:300; color:rgba(255,255,255,0.55); cursor:pointer; }
     .vp-img-mais:active { background:rgba(255,255,255,0.06); }
     .vp-img-mais.off { opacity:0.35; pointer-events:none; }
+    .vg-box { margin-top:12px; padding:14px; border-radius:14px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); }
+    .vg-status { font-size:13.5px; line-height:1.45; }
+    .vg-bar { height:6px; border-radius:3px; background:rgba(255,255,255,0.1); margin-top:10px; overflow:hidden; }
+    .vg-bar > div { height:100%; background:#ff5a5a; transition:width .4s; }
+    .vg-clip { margin-top:12px; }
+    .vg-clip video { width:100%; max-height:420px; border-radius:12px; background:#000; }
+    .vg-clip a { display:inline-block; margin-top:6px; font-size:12.5px; font-weight:700; color:#ff5a5a; }
+    .vg-step { font-size:13px; line-height:1.5; margin:8px 0; color:rgba(255,255,255,0.8); }
+    .vg-step b { color:#fff; }
     .vp-prod-info { flex:1; min-width:0; }
     .vp-prod-nome { font-size:14px; font-weight:700; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
     .vp-prod-preco { font-size:12.5px; color:rgba(255,255,255,0.4); margin-top:3px; }
@@ -2426,6 +2436,18 @@
           <a class="apps-btn primary" href="https://aistudio.google.com/apikey" target="_blank">🔑 Gerar chave Gemini</a>
           <a class="apps-btn" href="https://aistudio.google.com" target="_blank">🌐 AI Studio</a>
         </div>
+      </div>
+
+      <!-- SERVIDOR DE VÍDEO (KAGGLE) -->
+      <div class="apps-card">
+        <div class="apps-card-header">
+          <div class="apps-icon-wrap">🖥️</div>
+          <div>
+            <div class="apps-card-name">Servidor de vídeo</div>
+            <div class="apps-card-tagline" id="vg-tagline">Gere vídeos com a GPU grátis do Kaggle</div>
+          </div>
+        </div>
+        <div id="vg-body"><div class="apps-desc">Carregando...</div></div>
       </div>
 
       <!-- SHOPEE AFILIADOS -->

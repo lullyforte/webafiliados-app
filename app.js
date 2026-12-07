@@ -1227,6 +1227,7 @@
       document.getElementById('headerActions').style.display = 'flex';
       setActiveNav(null);
       loadAppsNtfyTopic();
+      vgCarregar();
     }
 
     let _currentSubAccountId = null;
@@ -4331,6 +4332,165 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         } catch (e) { vpMsg(e.message); }
       }
       vpRenderImagens();
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // SERVIDOR DE VÍDEO · conta Kaggle do afiliado + geração dos clipes
+    // Backend: /api/videogen
+    // ═══════════════════════════════════════════════════════════════
+    let _vg = { connected: false, username: null, jobAtivo: null, apagar: false, timer: null, jobId: null, urls: [] };
+
+    async function vgApi(path, opts) {
+      if (!SESSION || !SESSION.token) throw new Error('Sua sessão expirou. Entre de novo.');
+      const res = await fetch(API + '/api/videogen' + path, Object.assign({
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SESSION.token }
+      }, opts || {}));
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (res.status === 401) throw new Error('Sua sessão expirou. Entre de novo.');
+      if (!res.ok) throw new Error(data.error || ('Erro ' + res.status));
+      return data;
+    }
+
+    function vgEl(tag, cls, txt) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (txt != null) e.textContent = txt;
+      return e;
+    }
+
+    async function vgCarregar() {
+      try {
+        const d = await vgApi('/status');
+        _vg.connected = !!d.connected; _vg.username = d.username; _vg.jobAtivo = d.jobAtivo;
+      } catch (e) { /* mantém o último estado */ }
+      vgRender();
+    }
+
+    function vgRender() {
+      const box = document.getElementById('vg-body');
+      if (!box) return;
+      box.textContent = '';
+      const tag = document.getElementById('vg-tagline');
+      if (_vg.connected) {
+        if (tag) tag.textContent = 'Conectado como ' + _vg.username;
+        box.appendChild(vgEl('div', 'apps-desc', _vg.jobAtivo
+          ? 'Gerando um vídeo agora. Acompanhe na tela do plano.'
+          : 'Pronto. Monte um plano em Criar Vídeo e toque em "Gerar vídeo no Kaggle". Você não precisa abrir o Kaggle.'));
+        const row = vgEl('div', 'apps-btn-row');
+        const b = vgEl('button', 'apps-btn', _vg.apagar ? 'Toque de novo para desconectar' : 'Desconectar');
+        b.onclick = vgDesconectar;
+        row.appendChild(b);
+        box.appendChild(row);
+        return;
+      }
+      if (tag) tag.textContent = 'Gere vídeos com a GPU grátis do Kaggle';
+      const passos = [
+        ['1. Conta:', ' crie sua conta no Kaggle e verifique seu celular (o Kaggle exige para liberar GPU).'],
+        ['2. Token:', ' em Settings → API, toque em "Generate New Token" e copie o texto.'],
+        ['3. Cole aqui:', ' seu usuário do Kaggle e o token. Fica guardado criptografado.']
+      ];
+      passos.forEach(function (p) {
+        const s = vgEl('div', 'vg-step'); s.appendChild(vgEl('b', null, p[0])); s.appendChild(document.createTextNode(p[1])); box.appendChild(s);
+      });
+      const row = vgEl('div', 'apps-btn-row');
+      const a1 = vgEl('a', 'apps-btn', '🌐 Criar conta'); a1.href = 'https://www.kaggle.com/account/login'; a1.target = '_blank';
+      const a2 = vgEl('a', 'apps-btn primary', '🔑 Gerar token'); a2.href = 'https://www.kaggle.com/settings/api'; a2.target = '_blank';
+      row.appendChild(a1); row.appendChild(a2); box.appendChild(row);
+      const u = vgEl('input', 'vp-input'); u.id = 'vg-user'; u.placeholder = 'Seu usuário do Kaggle'; u.autocomplete = 'off'; u.style.marginTop = '12px';
+      const t = vgEl('input', 'vp-input'); t.id = 'vg-token'; t.type = 'password'; t.placeholder = 'Cole o token aqui'; t.autocomplete = 'off'; t.style.marginTop = '8px';
+      const c = vgEl('button', 'vc-btn-gerar', 'Conectar'); c.id = 'vg-btn-conectar'; c.style.marginTop = '12px'; c.onclick = vgConectar;
+      const m = vgEl('div', 'vp-hint'); m.id = 'vg-msg';
+      box.appendChild(u); box.appendChild(t); box.appendChild(c); box.appendChild(m);
+    }
+
+    function vgMsg(texto) { const m = document.getElementById('vg-msg'); if (m) m.textContent = texto || ''; }
+
+    async function vgConectar() {
+      const btn = document.getElementById('vg-btn-conectar');
+      const username = (document.getElementById('vg-user').value || '').trim();
+      const token = (document.getElementById('vg-token').value || '').trim();
+      vgMsg('');
+      btn.disabled = true; btn.textContent = 'Conferindo com o Kaggle...';
+      try {
+        const d = await vgApi('/connect', { method: 'POST', body: JSON.stringify({ username: username, token: token }) });
+        _vg.connected = true; _vg.username = d.username; _vg.apagar = false;
+        vgRender();
+      } catch (e) {
+        vgMsg(e.message);
+        btn.disabled = false; btn.textContent = 'Conectar';
+      }
+    }
+
+    async function vgDesconectar() {
+      if (!_vg.apagar) { _vg.apagar = true; vgRender(); setTimeout(function () { _vg.apagar = false; vgRender(); }, 4000); return; }
+      try { await vgApi('/connect', { method: 'DELETE' }); _vg.connected = false; _vg.username = null; } catch (e) {}
+      _vg.apagar = false; vgRender();
+    }
+
+    // ── Gerar o vídeo a partir do plano aprovado ─────────────────────
+    function vgGenMostrar(texto, pct) {
+      const box = vpEl('vp-gen');
+      box.style.display = 'block';
+      box.textContent = '';
+      box.appendChild(vgEl('div', 'vg-status', texto));
+      if (pct != null) { const b = vgEl('div', 'vg-bar'); const i = vgEl('div'); i.style.width = pct + '%'; b.appendChild(i); box.appendChild(b); }
+    }
+
+    async function vgGerar() {
+      if (!_vp.product || !_vp.plano || !_vp.plano.cenas) return;
+      const btn = vpEl('vp-btn-gerar');
+      btn.disabled = true;
+      try {
+        await vgCarregar();
+        if (!_vg.connected) {
+          vgGenMostrar('Conecte sua conta do Kaggle primeiro, na tela Apps → Servidor de vídeo.');
+          btn.disabled = false; return;
+        }
+        vgGenMostrar('Enviando o plano ao Kaggle...', 3);
+        const d = await vgApi('/jobs', { method: 'POST', body: JSON.stringify({ productId: _vp.product.id, plano: { cenas: _vp.plano.cenas } }) });
+        _vg.jobId = d.id;
+        vgAcompanhar(Date.now());
+      } catch (e) {
+        vgGenMostrar(e.message);
+        btn.disabled = false;
+      }
+    }
+
+    function vgAcompanhar(inicio) {
+      clearTimeout(_vg.timer);
+      _vg.timer = setTimeout(async function () {
+        try {
+          const d = await vgApi('/jobs/' + _vg.jobId);
+          const j = d.job;
+          const min = Math.floor((Date.now() - inicio) / 60000);
+          if (j.status === 'done') { vpEl('vp-btn-gerar').disabled = false; return vgMostrarClipes(j); }
+          if (j.status === 'error') { vpEl('vp-btn-gerar').disabled = false; return vgGenMostrar('Não deu certo: ' + (j.erro || 'erro desconhecido') + ' Você pode tentar de novo.'); }
+          const txt = j.status === 'downloading' ? 'Baixando os clipes...'
+            : 'Gerando no Kaggle (' + min + ' min). A primeira vez demora mais para preparar o modelo. Pode sair da tela; volte depois.';
+          vgGenMostrar(txt, j.status === 'downloading' ? 92 : Math.min(88, 10 + min * 3));
+        } catch (e) { /* falha de rede: tenta de novo */ }
+        vgAcompanhar(inicio);
+      }, 8000);
+    }
+
+    async function vgMostrarClipes(j) {
+      vgGenMostrar('Vídeo pronto: ' + j.clips + ' ' + (j.clips === 1 ? 'clipe' : 'clipes') + '.', 100);
+      const box = vpEl('vp-gen');
+      _vg.urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+      _vg.urls = [];
+      for (let n = 1; n <= j.clips; n++) {
+        try {
+          const res = await fetch(API + '/api/videogen/jobs/' + j.id + '/clips/' + n, { headers: { 'Authorization': 'Bearer ' + SESSION.token } });
+          if (!res.ok) continue;
+          const url = URL.createObjectURL(await res.blob());
+          _vg.urls.push(url);
+          const w = vgEl('div', 'vg-clip');
+          const v = document.createElement('video'); v.src = url; v.controls = true; v.playsInline = true; v.loop = true;
+          const a = vgEl('a', null, '⬇ Baixar cena ' + n); a.href = url; a.download = 'cena_' + n + '.mp4';
+          w.appendChild(v); w.appendChild(a); box.appendChild(w);
+        } catch (e) {}
+      }
     }
 
     function vpPick(el) {
