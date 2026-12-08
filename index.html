@@ -1635,6 +1635,18 @@
         <input type="file" id="vp-img-input" accept="image/*" multiple style="display:none" onchange="vpImgEscolhidas(this)">
       </div>
 
+      <div class="vc-glass" id="vp-fmt-card">
+        <div class="vc-glass-title">Formato do vídeo</div>
+        <div class="vp-label" style="margin-top:0;">Proporção</div>
+        <div class="vc-chip-row" data-fk="proporcao"><div class="vc-chip" data-value="9:16" onclick="vpFmtPick(this)">9:16 vertical</div><div class="vc-chip" data-value="16:9" onclick="vpFmtPick(this)">16:9 horizontal</div><div class="vc-chip" data-value="1:1" onclick="vpFmtPick(this)">1:1 quadrado</div></div>
+        <div class="vp-label">Qualidade</div>
+        <div class="vc-chip-row" data-fk="qualidade"><div class="vc-chip" data-value="320" onclick="vpFmtPick(this)">320p</div><div class="vc-chip" data-value="480" onclick="vpFmtPick(this)">480p</div><div class="vc-chip" data-value="720" onclick="vpFmtPick(this)">720p</div><div class="vc-chip" data-value="1080" onclick="vpFmtPick(this)">1080p</div></div>
+        <div class="vp-label">Duração de cada cena</div>
+        <div class="vc-chip-row" data-fk="segundos"><div class="vc-chip" data-value="6" onclick="vpFmtPick(this)">6 s</div><div class="vc-chip" data-value="8" onclick="vpFmtPick(this)">8 s</div><div class="vc-chip" data-value="10" onclick="vpFmtPick(this)">10 s</div></div>
+        <div class="vp-hint" id="vp-fmt-total"></div>
+        <div class="vp-hint">Qualidade e duração maiores demoram mais para gerar. 720p e 1080p são gerados em 704p e ampliados. Depois de cada cena pronta, você pode continuá-la.</div>
+      </div>
+
       <div class="vc-glass" id="vp-favs-card" style="display:none;">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <div class="vc-glass-title" style="margin-bottom:0;">Favoritos</div>
@@ -1694,6 +1706,42 @@
       <div style="margin:0 16px;"><button class="vc-btn-gerar" onclick="vpMontarPlano()">Montar plano do vídeo</button></div>
     </div>
 
+    <!-- 2b. ESTÚDIO (estilo Flow) -->
+    <div id="vp-v-estudio" style="display:none;padding-top:12px;padding-bottom:230px;">
+      <div class="st-top">
+        <img id="st-thumb" class="st-thumb" alt="">
+        <div class="st-top-nome" id="st-nome"></div>
+        <div class="st-top-btn" onclick="stAtalhos()">⚙ Atalhos</div>
+        <div class="st-top-btn" onclick="stTrocar()">Trocar</div>
+      </div>
+      <div class="st-stage-wrap">
+        <div class="st-frame" id="st-frame">
+          <img id="st-img" class="st-media" alt="">
+          <video id="st-video" class="st-media" playsinline controls style="display:none;"></video>
+          <div class="st-badge" id="st-badge"></div>
+          <div class="st-cap" id="st-cap" style="display:none;"></div>
+          <div class="st-over" id="st-over" style="display:none;"><div class="st-shimmer"></div><div class="st-over-txt" id="st-over-txt"></div></div>
+        </div>
+      </div>
+      <div class="st-play-row"><button class="st-play" id="st-play" onclick="stAssistir()" style="display:none;">▶ Assistir sequência</button></div>
+      <div class="st-msg" id="st-msg" style="display:none;"></div>
+      <div class="st-board" id="st-board"></div>
+      <div id="st-detalhe"></div>
+      <div class="vg-box" id="st-gen" style="display:none;margin:12px 16px 0;"></div>
+    </div>
+    <div class="st-bar" id="st-bar" style="display:none;">
+      <div class="st-bar-in">
+        <div class="st-chips" id="st-sug" style="display:none;"></div>
+        <div class="st-imgs" id="st-bar-imgs" style="display:none;"></div>
+        <textarea id="st-input" class="st-input" rows="2" maxlength="600" placeholder="Descreva o vídeo que você quer… ou deixe em branco para a IA decidir" oninput="stRenderBotao()"></textarea>
+        <div class="st-bar-row">
+          <div class="st-plus" onclick="vpEl('vp-img-input').click()">+</div>
+          <div class="st-chip" id="st-chip-fmt" onclick="stAtalhos(true)"></div>
+          <div class="st-go" id="st-go" onclick="stEnviar()">Criar plano ✦</div>
+        </div>
+      </div>
+    </div>
+
     <!-- 3. CARREGANDO -->
     <div id="vp-v-loading" style="display:none;">
       <div class="vc-gerando-wrap">
@@ -1734,8 +1782,7 @@
           <button class="vc-btn-gerar" style="margin-top:12px;" id="vp-fav-salvar" onclick="vpFavSalvar()">Salvar favorito</button>
         </div>
         <button class="vc-btn-secondary" onclick="vpCopiar('narracao',this)" id="vp-btn-narr">Copiar narração</button>
-        <button class="vc-btn-gerar" id="vp-btn-gerar" onclick="vgGerar()">▶ Gerar vídeo no Kaggle</button>
-        <div id="vp-gen" class="vg-box" style="display:none;"></div>
+
         <button class="vc-btn-secondary" onclick="vpMostrar('prefs')">Mudar preferências</button>
       </div>
     </div>
@@ -2048,6 +2095,52 @@
     .vg-clip a { display:inline-block; margin-top:6px; font-size:12.5px; font-weight:700; color:#ff5a5a; }
     .vg-step { font-size:13px; line-height:1.5; margin:8px 0; color:rgba(255,255,255,0.8); }
     .vg-step b { color:#fff; }
+    .st-top { display:flex; align-items:center; gap:10px; margin:0 16px 12px; }
+    .st-thumb { width:36px; height:36px; border-radius:10px; object-fit:cover; background:#151515; flex:0 0 36px; }
+    .st-top-nome { flex:1; min-width:0; font-size:13.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .st-top-btn { font-size:12.5px; font-weight:700; padding:7px 11px; border-radius:10px; background:rgba(255,255,255,0.07); color:rgba(255,255,255,0.85); cursor:pointer; white-space:nowrap; }
+    .st-stage-wrap { display:flex; justify-content:center; padding:0 16px; }
+    .st-frame { position:relative; border-radius:18px; overflow:hidden; background:#0f0f0f; border:1px solid rgba(255,255,255,0.1); box-shadow:0 8px 30px rgba(0,0,0,0.5); }
+    .st-media { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; }
+    .st-badge { position:absolute; top:10px; left:10px; font-size:11px; font-weight:800; padding:4px 8px; border-radius:8px; background:rgba(0,0,0,0.6); color:#fff; backdrop-filter:blur(6px); }
+    .st-cap { position:absolute; left:10px; right:10px; bottom:14px; text-align:center; font-size:14px; font-weight:800; line-height:1.3; color:#fff; text-shadow:0 2px 6px rgba(0,0,0,0.9); pointer-events:none; }
+    .st-over { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.55); }
+    .st-over-txt { position:relative; z-index:1; padding:0 18px; text-align:center; font-size:14px; font-weight:700; }
+    .st-shimmer { position:absolute; inset:0; background:linear-gradient(110deg, transparent 30%, rgba(255,60,60,0.28) 50%, transparent 70%); background-size:220% 100%; animation:stShim 1.6s linear infinite; }
+    @keyframes stShim { from { background-position:200% 0; } to { background-position:-20% 0; } }
+    .st-play-row { display:flex; justify-content:center; margin-top:10px; min-height:8px; }
+    .st-play { border:0; border-radius:12px; padding:9px 16px; font-size:13px; font-weight:800; color:#fff; background:rgba(255,255,255,0.09); cursor:pointer; }
+    .st-msg { margin:12px 16px 0; padding:10px 12px; border-radius:14px; background:rgba(255,255,255,0.05); font-size:13px; line-height:1.45; color:rgba(255,255,255,0.8); }
+    .st-board { display:flex; gap:10px; overflow-x:auto; padding:14px 16px 6px; -webkit-overflow-scrolling:touch; }
+    .st-card { position:relative; flex:0 0 96px; cursor:pointer; }
+    .st-card-t { position:relative; width:96px; border-radius:12px; overflow:hidden; background:#151515; border:2px solid transparent; }
+    .st-card.sel .st-card-t { border-color:#ff3b3b; }
+    .st-card-t img, .st-card-t video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    .st-card-t img.dim { opacity:0.35; }
+    .st-dot { position:absolute; top:6px; right:6px; width:10px; height:10px; border-radius:50%; background:#666; box-shadow:0 0 0 2px rgba(0,0,0,0.5); }
+    .st-dot.gerando { background:#ffb020; animation:stPulse 1s ease-in-out infinite; }
+    .st-dot.pronta { background:#2ecc71; }
+    .st-dot.erro { background:#ff3b3b; }
+    @keyframes stPulse { 50% { opacity:0.35; } }
+    .st-card-l { margin-top:6px; font-size:11.5px; font-weight:700; color:rgba(255,255,255,0.8); text-align:center; }
+    .st-vazio { flex:1; font-size:13px; line-height:1.5; color:rgba(255,255,255,0.55); padding:6px 4px; }
+    .st-btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+    .st-b { flex:1 1 auto; text-align:center; font-size:13px; font-weight:800; padding:10px 12px; border-radius:12px; background:rgba(255,255,255,0.08); color:#fff; cursor:pointer; text-decoration:none; }
+    .st-b.off { opacity:0.35; pointer-events:none; }
+    .st-b.red { background:linear-gradient(180deg,#ff2a2a,#d00808); }
+    .st-bar { position:fixed; left:0; right:0; bottom:calc(64px + env(safe-area-inset-bottom)); z-index:40; display:flex; justify-content:center; padding:0 10px 8px; pointer-events:none; }
+    .st-bar-in { pointer-events:auto; width:100%; max-width:400px; padding:10px; border-radius:20px; background:rgba(22,22,22,0.97); backdrop-filter:blur(14px); border:1px solid rgba(255,255,255,0.12); box-shadow:0 10px 36px rgba(0,0,0,0.6); }
+    .st-input { width:100%; resize:none; border:0; outline:0; background:transparent; color:#fff; font:inherit; font-size:14.5px; line-height:1.4; padding:4px 4px 8px; }
+    .st-input::placeholder { color:rgba(255,255,255,0.4); }
+    .st-bar-row { display:flex; align-items:center; gap:8px; }
+    .st-plus { width:34px; height:34px; border-radius:50%; background:rgba(255,255,255,0.1); display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:300; cursor:pointer; flex:0 0 34px; }
+    .st-chip { font-size:12px; font-weight:700; padding:7px 10px; border-radius:10px; background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.8); cursor:pointer; white-space:nowrap; }
+    .st-go { margin-left:auto; font-size:13.5px; font-weight:800; padding:10px 16px; border-radius:12px; background:linear-gradient(180deg,#ff2a2a,#d00808); color:#fff; cursor:pointer; white-space:nowrap; }
+    .st-go.off { opacity:0.45; pointer-events:none; }
+    .st-chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; }
+    .st-chips .st-chip { flex:0 0 auto; }
+    .st-imgs { display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; }
+    .st-imgs img { width:38px; height:38px; border-radius:8px; object-fit:cover; flex:0 0 38px; }
     .vp-prod-info { flex:1; min-width:0; }
     .vp-prod-nome { font-size:14px; font-weight:700; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
     .vp-prod-preco { font-size:12.5px; color:rgba(255,255,255,0.4); margin-top:3px; }

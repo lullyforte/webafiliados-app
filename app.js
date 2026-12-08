@@ -4123,7 +4123,8 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       so_final: 'narração só no final', arquivo_separado: 'narração em áudio separado'
     };
     const VP_TIPO = { gancho: 'Gancho', desenvolvimento: 'Desenvolvimento', cta: 'Chamada final' };
-    let _vp = { product: null, prefs: null, plano: null, view: 'link', ocupado: false, subId: null, timer: null, msgTimer: null, chat: [], chatBusy: false, favs: [], favSel: null, modelo: null, favManage: false, favApagar: null, imagens: [] };
+    let _vp = { product: null, prefs: null, plano: null, view: 'link', ocupado: false, subId: null, timer: null, msgTimer: null, chat: [], chatBusy: false, favs: [], favSel: null, modelo: null, favManage: false, favApagar: null, imagens: [], formato: null };
+    _vp.formato = vpLerFormato();
 
     function vpEl(id) { return document.getElementById(id); }
     document.addEventListener('input', function (e) {
@@ -4171,16 +4172,19 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       vpEl('headerActions').style.display = 'flex';
       setActiveNav('navVideoIA');
       vpMsg('');
-      vpMostrar(_vp.product ? 'prefs' : 'link');
+      vpMostrar(_vp.product ? 'estudio' : 'link');
       vpCarregarDefaults().then(() => { if (_vp.product) vpCarregarFavoritos(); });
     }
 
     function vpMostrar(v) {
-      ['link', 'prefs', 'loading', 'plano'].forEach(x => {
+      ['link', 'prefs', 'estudio', 'loading', 'plano'].forEach(x => {
         const el = vpEl('vp-v-' + x);
         if (el) el.style.display = (x === v) ? 'block' : 'none';
       });
       _vp.view = v;
+      const barra = vpEl('st-bar'); if (barra) barra.style.display = (v === 'estudio') ? 'flex' : 'none';
+      if (v === 'prefs') vpRenderFormato();
+      if (v === 'estudio') stRender();
       if (v === 'link') {
         _saveLastScreen('vplink');
         const li = vpEl('vp-link');
@@ -4191,8 +4195,9 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
 
     function vpVoltar() {
       if (_vp.view === 'loading') return;
-      if (_vp.view === 'plano') return vpMostrar('prefs');
-      if (_vp.view === 'prefs') return vpMostrar('link');
+      if (_vp.view === 'estudio') return vpMostrar('link');
+      if (_vp.view === 'plano') return vpMostrar('estudio');
+      if (_vp.view === 'prefs') return vpMostrar(_vp.product ? 'estudio' : 'link');
       showVideoModeScreen();
     }
 
@@ -4231,8 +4236,9 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         _vp.chat = [];
         try { localStorage.removeItem('wa_draft_vplink'); } catch (e) {}
         _vp.favSel = null; _vp.modelo = null; _vp.imagens = [];
+        _st = stNovo();
         vpRenderProduto();
-        vpMostrar('prefs');
+        vpMostrar('estudio');
         vpCarregarDefaults().then(() => vpCarregarFavoritos()).then(() => {
           const padrao = _vp.favs.find(f => f.isDefault);
           if (padrao && !_vp.favSel) vpFavAplicar(padrao.id);
@@ -4265,7 +4271,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       }
       box.appendChild(info);
       const trocar = document.createElement('div'); trocar.className = 'vp-prod-trocar'; trocar.textContent = 'Trocar';
-      trocar.onclick = function () { _vp.product = null; _vp.plano = null; _vp.chat = []; _vp.favSel = null; _vp.modelo = null; _vp.imagens = []; vpEl('vp-link').value = ''; vpMostrar('link'); };
+      trocar.onclick = function () { _vp.product = null; _vp.plano = null; _vp.chat = []; _vp.favSel = null; _vp.modelo = null; _vp.imagens = []; _st = stNovo(); vpEl('vp-link').value = ''; vpMostrar('link'); };
       box.appendChild(trocar);
       vpRenderImagens();
     }
@@ -4300,6 +4306,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       mais.textContent = '+';
       mais.onclick = function () { vpEl('vp-img-input').click(); };
       box.appendChild(mais);
+      stRenderBarraImgs();
     }
 
     // Reduz a foto no aparelho (lado maior 1024 px, JPEG) antes de guardar.
@@ -4428,70 +4435,411 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       _vg.apagar = false; vgRender();
     }
 
-    // ── Gerar o vídeo a partir do plano aprovado ─────────────────────
-    function vgGenMostrar(texto, pct) {
-      const box = vpEl('vp-gen');
+    // ═══════════════════════════════════════════════════════════════
+    // FORMATO DO VÍDEO (Atalhos)
+    // ═══════════════════════════════════════════════════════════════
+    function vpLerFormato() {
+      const VP_FMT_PADRAO = { proporcao: '9:16', qualidade: 480, segundos: 8 };
+      try {
+        const f = JSON.parse(localStorage.getItem('wa_vp_formato') || '{}');
+        return {
+          proporcao: ['9:16', '16:9', '1:1'].indexOf(f.proporcao) >= 0 ? f.proporcao : VP_FMT_PADRAO.proporcao,
+          qualidade: [320, 480, 720, 1080].indexOf(f.qualidade) >= 0 ? f.qualidade : VP_FMT_PADRAO.qualidade,
+          segundos: [6, 8, 10].indexOf(f.segundos) >= 0 ? f.segundos : VP_FMT_PADRAO.segundos
+        };
+      } catch (e) { return Object.assign({}, VP_FMT_PADRAO); }
+    }
+
+    function vpFmtPick(el) {
+      const k = el.parentElement.dataset.fk;
+      _vp.formato[k] = k === 'proporcao' ? el.dataset.value : parseInt(el.dataset.value, 10);
+      try { localStorage.setItem('wa_vp_formato', JSON.stringify(_vp.formato)); } catch (e) {}
+      vpRenderFormato();
+    }
+
+    function vpRenderFormato() {
+      const f = _vp.formato;
+      document.querySelectorAll('#vp-fmt-card [data-fk]').forEach(function (row) {
+        row.querySelectorAll('.vc-chip').forEach(function (c) { c.classList.toggle('active', c.dataset.value === String(f[row.dataset.fk])); });
+      });
+      const n = _vp.plano ? _vp.plano.cenas.length : ((_vp.prefs && _vp.prefs.n_cenas) || 4);
+      const t = vpEl('vp-fmt-total');
+      if (t) t.textContent = n + (n === 1 ? ' cena' : ' cenas') + ' × ' + f.segundos + ' s = ' + (n * f.segundos) + ' segundos de vídeo';
+      stRender();
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // ESTÚDIO (o fluxo do Flow: cena em palco, storyboard, barra de criação)
+    // ═══════════════════════════════════════════════════════════════
+    function stNovo() { return { sel: 's1', cenas: {}, jobId: null, jobKind: null, jobCena: null, inicio: 0, timer: null, baixando: {}, play: null, erro: null, parando: false, status: null, emJob: false }; }
+    let _st = stNovo();
+    const ST_FRASES = ['Lendo o produto…', 'Pensando nas cenas…', 'Escrevendo os prompts…', 'Ajustando a narração…', 'Quase pronto…'];
+
+    function stAtalhos(paraFormato) {
+      vpMostrar('prefs');
+      vpRenderFormato();
+      if (paraFormato) { const c = vpEl('vp-fmt-card'); if (c) setTimeout(function () { c.scrollIntoView({ block: 'start' }); }, 50); }
+    }
+
+    function stTrocar() { _vp.product = null; _vp.plano = null; _vp.chat = []; _vp.favSel = null; _vp.modelo = null; _vp.imagens = []; _st = stNovo(); vpEl('vp-link').value = ''; vpMostrar('link'); }
+
+    // itens do storyboard: cada cena + as continuações dela
+    function stItens() {
+      const out = [];
+      ((_vp.plano && _vp.plano.cenas) || []).forEach(function (c, i) {
+        const n = i + 1, s = _st.cenas[n] || {};
+        out.push({ key: 's' + n, n: n, idx: i, cena: c, estado: s.estado || 'vazio', url: s.url || null, jobId: s.jobId, num: n, ext: false });
+        (s.ext || []).forEach(function (e) {
+          out.push({ key: 'e' + e.jobId, n: n, idx: i, cena: c, estado: e.estado, url: e.url || null, jobId: e.jobId, num: 1, ext: true });
+        });
+      });
+      return out;
+    }
+
+    function stSelecionado() {
+      const itens = stItens();
+      return itens.find(function (x) { return x.key === _st.sel; }) || itens[0] || null;
+    }
+
+    function stSel(key) { stParar(); _st.sel = key; stRender(); }
+
+    function stRender() {
+      if (_vp.view !== 'estudio' || !_vp.product) return;
+      stRenderTopo(); stRenderStage(); stRenderBoard(); stRenderDetalhe(); stRenderBarraImgs(); stRenderBotao(); stRenderGen();
+    }
+
+    function stRenderTopo() {
+      const p = _vp.product;
+      const t = vpEl('st-thumb');
+      if (p.imageUrl && /^https:\/\//i.test(p.imageUrl)) { t.src = p.imageUrl; t.style.display = ''; } else { t.style.display = 'none'; }
+      vpEl('st-nome').textContent = p.name || 'Produto';
+      vpEl('st-chip-fmt').textContent = _vp.formato.proporcao + ' · ' + _vp.formato.qualidade + 'p · ' + _vp.formato.segundos + 's';
+      const m = vpEl('st-msg');
+      const ultima = _vp.chat.filter(function (x) { return x.role === 'assistant'; }).slice(-1)[0];
+      const texto = ultima ? ultima.text : (_vp.plano && _vp.plano.entendimento) || '';
+      m.textContent = texto; m.style.display = texto ? 'block' : 'none';
+    }
+
+    function stRenderStage() {
+      const f = _vp.formato.proporcao.split(':');
+      const ar = parseInt(f[0], 10) / parseInt(f[1], 10);
+      const larg = Math.min(Math.min(window.innerWidth, 420) - 32, Math.round(window.innerHeight * 0.46 * ar));
+      const fr = vpEl('st-frame');
+      fr.style.width = larg + 'px'; fr.style.height = Math.round(larg / ar) + 'px';
+      const it = stSelecionado();
+      const img = vpEl('st-img'), vid = vpEl('st-video'), over = vpEl('st-over'), cap = vpEl('st-cap');
+      const foto = (_vp.product.imageUrl && /^https:\/\//i.test(_vp.product.imageUrl)) ? _vp.product.imageUrl : '';
+      img.src = foto; img.style.display = foto ? '' : 'none';
+      cap.style.display = 'none';
+      vpEl('st-badge').textContent = it ? (it.ext ? 'Cena ' + it.n + ' · continuação' : 'Cena ' + it.n) : 'Produto';
+      if (it && it.url) {
+        if (vid.getAttribute('data-src') !== it.url) { vid.src = it.url; vid.setAttribute('data-src', it.url); }
+        vid.style.display = ''; img.style.display = 'none'; over.style.display = 'none';
+      } else {
+        vid.pause(); vid.removeAttribute('src'); vid.removeAttribute('data-src'); vid.style.display = 'none';
+        let txt = '';
+        if (_st.criando) txt = _st.frase || ST_FRASES[0];
+        else if (it && it.estado === 'gerando') txt = 'Gerando a cena ' + it.n + '…';
+        else if (it && it.estado === 'fila') txt = 'Na fila…';
+        else if (it && it.estado === 'erro') txt = 'Esta cena não saiu. Toque em Refazer.';
+        over.style.display = txt ? 'flex' : 'none';
+        vpEl('st-over-txt').textContent = txt;
+      }
+      const temClipe = stItens().some(function (x) { return x.url; });
+      const pb = vpEl('st-play'); pb.style.display = temClipe ? '' : 'none';
+      pb.textContent = _st.play ? '■ Parar prévia' : '▶ Assistir sequência';
+    }
+
+    function stRenderBoard() {
+      const box = vpEl('st-board');
+      box.textContent = '';
+      const itens = stItens();
+      if (!itens.length) {
+        box.appendChild(vgEl('div', 'st-vazio', _st.criando ? 'Montando as cenas…' : 'Escreva o que você quer na barra abaixo e toque em “Criar plano”. As cenas aparecem aqui, como num storyboard. Em “⚙ Atalhos” você ajusta formato, tom, pessoas e favoritos.'));
+        return;
+      }
+      const f = _vp.formato.proporcao.split(':');
+      const ar = parseInt(f[0], 10) / parseInt(f[1], 10);
+      const foto = (_vp.product.imageUrl && /^https:\/\//i.test(_vp.product.imageUrl)) ? _vp.product.imageUrl : '';
+      const cur = stSelecionado();
+      itens.forEach(function (it) {
+        const card = vgEl('div', 'st-card' + (cur && cur.key === it.key ? ' sel' : ''));
+        card.onclick = function () { stSel(it.key); };
+        const t = vgEl('div', 'st-card-t'); t.style.height = Math.round(96 / ar) + 'px';
+        if (it.url) {
+          const v = document.createElement('video'); v.src = it.url + '#t=0.1'; v.muted = true; v.playsInline = true; v.preload = 'metadata'; t.appendChild(v);
+        } else if (foto) {
+          const im = document.createElement('img'); im.src = foto; im.className = 'dim'; im.alt = ''; t.appendChild(im);
+        }
+        t.appendChild(vgEl('div', 'st-dot ' + (it.estado === 'vazio' ? '' : it.estado)));
+        card.appendChild(t);
+        card.appendChild(vgEl('div', 'st-card-l', it.ext ? '＋ continuação' : 'Cena ' + it.n));
+        box.appendChild(card);
+      });
+    }
+
+    function stRenderDetalhe() {
+      const box = vpEl('st-detalhe');
+      box.textContent = '';
+      const it = stSelecionado();
+      if (!it) return;
+      const g = vgEl('div', 'vc-glass');
+      const parado = !_st.emJob;
+      if (!it.ext) {
+        g.appendChild(vgEl('div', 'vc-glass-title', 'Cena ' + it.n + (VP_TIPO[it.cena.tipo] ? ' · ' + VP_TIPO[it.cena.tipo] : '') + ' · ' + _vp.formato.segundos + ' s'));
+        const l1 = vgEl('div', 'vp-label', '🎙️ Narração'); l1.style.marginTop = '0'; g.appendChild(l1);
+        const t1 = vgEl('textarea', 'vp-ta'); t1.rows = 2; t1.maxLength = 140; t1.value = it.cena.narracao_pt || '';
+        t1.oninput = function () { vpEditCena(it.idx, 'narracao_pt', t1.value); };
+        g.appendChild(t1);
+        const det = vgEl('details', 'vp-det'); det.appendChild(vgEl('summary', null, 'Ver / editar prompt da cena'));
+        const t2 = vgEl('textarea', 'vp-ta'); t2.rows = 6; t2.maxLength = 420; t2.value = it.cena.prompt_en || '';
+        t2.oninput = function () { vpEditCena(it.idx, 'prompt_en', t2.value); };
+        det.appendChild(t2); g.appendChild(det);
+      } else {
+        g.appendChild(vgEl('div', 'vc-glass-title', 'Continuação da cena ' + it.n));
+      }
+      if (it.url) {
+        const l = vgEl('div', 'vp-label', 'O que acontece depois? (opcional)'); g.appendChild(l);
+        const ex = vgEl('input', 'vp-input'); ex.id = 'st-ext-prompt'; ex.placeholder = 'Ex.: a câmera se afasta mostrando o produto inteiro'; ex.maxLength = 200; g.appendChild(ex);
+      }
+      const row = vgEl('div', 'st-btns');
+      if (!it.ext) { const b = vgEl('div', 'st-b' + (parado ? '' : ' off'), '↻ Refazer cena'); b.onclick = function () { stRefazer(it); }; row.appendChild(b); }
+      const c = vgEl('div', 'st-b red' + (it.url && parado ? '' : ' off'), 'Continuar ➜'); c.onclick = function () { stContinuar(it); }; row.appendChild(c);
+      if (it.url) { const d = vgEl('a', 'st-b', '⬇ Baixar'); d.href = it.url; d.download = 'cena_' + it.n + (it.ext ? '_continuacao' : '') + '.mp4'; row.appendChild(d); }
+      g.appendChild(row);
+      box.appendChild(g);
+    }
+
+    function stRenderBarraImgs() {
+      const box = vpEl('st-bar-imgs');
+      if (!box) return;
+      box.textContent = '';
+      (_vp.imagens || []).forEach(function (i) { const im = document.createElement('img'); im.src = i.dataUrl; im.alt = ''; box.appendChild(im); });
+      box.style.display = (_vp.imagens && _vp.imagens.length) ? 'flex' : 'none';
+    }
+
+    function stRenderBotao() {
+      const go = vpEl('st-go'); if (!go) return;
+      const tem = !!_vp.plano;
+      const txt = (vpEl('st-input').value || '').trim();
+      go.textContent = !tem ? 'Criar plano ✦' : (txt ? 'Ajustar ✦' : '▶ Gerar vídeo');
+      go.classList.toggle('off', !!(_vp.ocupado || _vp.chatBusy || _st.criando || (tem && !txt && _st.emJob)));
+      const sug = vpEl('st-sug');
+      if (tem && sug.childNodes.length === 0) {
+        ['Mais divertido', 'Mais direto', 'Sem pessoas', 'Narração mais forte'].forEach(function (s) {
+          const ch = vgEl('div', 'st-chip', s); ch.onclick = function () { vpEl('st-input').value = s; stEnviar(); }; sug.appendChild(ch);
+        });
+      }
+      if (sug) sug.style.display = tem ? 'flex' : 'none';
+    }
+
+    function stCriando(on) {
+      _st.criando = on;
+      clearInterval(_st.frTimer);
+      if (on) {
+        let i = 0; _st.frase = ST_FRASES[0];
+        _st.frTimer = setInterval(function () { i = Math.min(i + 1, ST_FRASES.length - 1); _st.frase = ST_FRASES[i]; stRenderStage(); }, 4500);
+      }
+      stRender();
+    }
+
+    async function stEnviar() {
+      if (_vp.ocupado || _vp.chatBusy || _st.criando) return;
+      const inp = vpEl('st-input');
+      const txt = (inp.value || '').trim();
+      if (!_vp.plano) {
+        if (txt) vpEl('vp-instrucoes').value = txt;
+        inp.value = '';
+        return vpMontarPlano();
+      }
+      if (!txt) return stGerarTudo();
+      inp.value = '';
+      stRenderBotao();
+      await vpChatEnviar(txt);
+      stRender();
+    }
+
+    // ── geração no Kaggle ──
+    function stGenTexto(texto, pct, comParar) {
+      const box = vpEl('st-gen');
       box.style.display = 'block';
       box.textContent = '';
       box.appendChild(vgEl('div', 'vg-status', texto));
       if (pct != null) { const b = vgEl('div', 'vg-bar'); const i = vgEl('div'); i.style.width = pct + '%'; b.appendChild(i); box.appendChild(b); }
+      if (comParar) {
+        const r = vgEl('div', 'st-btns');
+        const p = vgEl('div', 'st-b' + (_st.parando ? ' off' : ''), _st.parando ? 'Parando ao fim da cena atual…' : '■ Parar'); p.onclick = stPararJob; r.appendChild(p); box.appendChild(r);
+      }
     }
 
-    async function vgGerar() {
-      if (!_vp.product || !_vp.plano || !_vp.plano.cenas) return;
-      const btn = vpEl('vp-btn-gerar');
-      btn.disabled = true;
+    function stRenderGen() {
+      const box = vpEl('st-gen');
+      if (_st.emJob || _st.status) return;
+      box.style.display = 'none';
+    }
+
+    async function stGerarTudo() {
+      if (!_vp.plano) return;
+      stDisparar({ kind: 'full' });
+    }
+
+    function stRefazer(it) { stDisparar({ kind: 'scene', cena: it.n }); }
+
+    function stContinuar(it) {
+      const ex = vpEl('st-ext-prompt');
+      stDisparar({ kind: 'extend', cena: it.n, parentJobId: it.jobId, prompt: ex ? ex.value.trim() : '' });
+    }
+
+    async function stDisparar(extra) {
+      if (_st.emJob) return;
       try {
         await vgCarregar();
         if (!_vg.connected) {
-          vgGenMostrar('Conecte sua conta do Kaggle primeiro, na tela Apps → Servidor de vídeo.');
-          btn.disabled = false; return;
+          const box = vpEl('st-gen'); box.style.display = 'block'; box.textContent = '';
+          box.appendChild(vgEl('div', 'vg-status', 'Conecte sua conta do Kaggle primeiro, na tela Apps → Servidor de vídeo.'));
+          const r = vgEl('div', 'st-btns'); const b = vgEl('div', 'st-b red', 'Abrir Apps'); b.onclick = function () { showAppsScreen(); }; r.appendChild(b); box.appendChild(r);
+          return;
         }
-        vgGenMostrar('Enviando o plano ao Kaggle...', 3);
-        const d = await vgApi('/jobs', { method: 'POST', body: JSON.stringify({ productId: _vp.product.id, plano: { cenas: _vp.plano.cenas } }) });
-        _vg.jobId = d.id;
-        vgAcompanhar(Date.now());
+        const body = Object.assign({ productId: _vp.product.id, plano: { cenas: _vp.plano.cenas }, formato: _vp.formato }, extra);
+        _st.emJob = true; _st.parando = false; _st.status = 'enviando';
+        stGenTexto('Enviando ao Kaggle…', 3);
+        const d = await vgApi('/jobs', { method: 'POST', body: JSON.stringify(body) });
+        _st.jobId = d.id; _st.jobKind = body.kind; _st.jobCena = body.cena || null; _st.inicio = Date.now();
+        const n = body.cena;
+        if (body.kind === 'full') {
+          for (let i = 1; i <= _vp.plano.cenas.length; i++) { stLimparCena(i); _st.cenas[i] = { estado: 'fila', ext: [] }; }
+        } else if (body.kind === 'scene') {
+          stLimparCena(n); _st.cenas[n] = { estado: 'fila', ext: [] };
+        } else {
+          const s = _st.cenas[n] || (_st.cenas[n] = { estado: 'pronta', ext: [] });
+          s.ext = s.ext || []; s.ext.push({ jobId: d.id, estado: 'fila', url: null });
+          _st.sel = 'e' + d.id;
+        }
+        stRender();
+        stPoll();
       } catch (e) {
-        vgGenMostrar(e.message);
-        btn.disabled = false;
+        _st.emJob = false; _st.status = null;
+        stGenTexto(e.message);
+        stRender();
       }
     }
 
-    function vgAcompanhar(inicio) {
-      clearTimeout(_vg.timer);
-      _vg.timer = setTimeout(async function () {
+    function stLimparCena(n) {
+      const s = _st.cenas[n];
+      if (!s) return;
+      if (s.url) { try { URL.revokeObjectURL(s.url); } catch (e) {} }
+      (s.ext || []).forEach(function (e) { if (e.url) { try { URL.revokeObjectURL(e.url); } catch (x) {} } });
+      delete _st.cenas[n];
+    }
+
+    async function stPararJob() {
+      if (!_st.jobId || _st.parando) return;
+      _st.parando = true;
+      try { await vgApi('/jobs/' + _st.jobId + '/stop', { method: 'POST' }); } catch (e) { _st.parando = false; stGenTexto(e.message, null, true); return; }
+      stGenTexto('Parando ao fim da cena atual…', null, true);
+    }
+
+    function stPoll() {
+      clearTimeout(_st.timer);
+      _st.timer = setTimeout(async function () {
+        if (!_st.jobId) return;
         try {
-          const d = await vgApi('/jobs/' + _vg.jobId);
+          const d = await vgApi('/jobs/' + _st.jobId);
           const j = d.job;
-          const min = Math.floor((Date.now() - inicio) / 60000);
-          if (j.status === 'done') { vpEl('vp-btn-gerar').disabled = false; return vgMostrarClipes(j); }
-          if (j.status === 'error') { vpEl('vp-btn-gerar').disabled = false; return vgGenMostrar('Não deu certo: ' + (j.erro || 'erro desconhecido') + ' Você pode tentar de novo.'); }
-          const txt = j.status === 'downloading' ? 'Baixando os clipes...'
-            : 'Gerando no Kaggle (' + min + ' min). A primeira vez demora mais para preparar o modelo. Pode sair da tela; volte depois.';
-          vgGenMostrar(txt, j.status === 'downloading' ? 92 : Math.min(88, 10 + min * 3));
+          stAplicar(j);
+          const min = Math.floor((Date.now() - _st.inicio) / 60000);
+          const prontas = (j.prontas || []).length;
+          if (j.status === 'done' || j.status === 'stopped' || j.status === 'error') {
+            _st.emJob = false; _st.status = j.status;
+            if (j.status === 'error') stGenTexto('Não deu certo: ' + (j.erro || 'erro desconhecido') + ' Você pode tentar de novo.');
+            else stGenTexto(j.status === 'stopped' ? 'Geração parada. As cenas prontas continuam aqui.' : 'Pronto! Toque nas cenas para ver, continuar ou refazer.', 100);
+            stRender();
+            return;
+          }
+          const atual = (j.cenas || []).find(function (c) { return c.estado === 'gerando'; });
+          const txt = j.status === 'downloading' ? 'Baixando os clipes…'
+            : (atual ? 'Gerando a cena ' + atual.n : 'Preparando o modelo no Kaggle') + ' · ' + prontas + ' de ' + j.total + ' prontas · ' + min + ' min'
+              + (prontas === 0 && !atual ? '. A primeira vez demora mais.' : '');
+          stGenTexto(txt, j.status === 'downloading' ? 95 : Math.max(5, Math.round((prontas / Math.max(1, j.total)) * 90)), j.status === 'running' || j.status === 'pushing');
+          stRender();
         } catch (e) { /* falha de rede: tenta de novo */ }
-        vgAcompanhar(inicio);
-      }, 8000);
+        stPoll();
+      }, 5000);
     }
 
-    async function vgMostrarClipes(j) {
-      vgGenMostrar('Vídeo pronto: ' + j.clips + ' ' + (j.clips === 1 ? 'clipe' : 'clipes') + '.', 100);
-      const box = vpEl('vp-gen');
-      _vg.urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
-      _vg.urls = [];
-      for (let n = 1; n <= j.clips; n++) {
-        try {
-          const res = await fetch(API + '/api/videogen/jobs/' + j.id + '/clips/' + n, { headers: { 'Authorization': 'Bearer ' + SESSION.token } });
-          if (!res.ok) continue;
-          const url = URL.createObjectURL(await res.blob());
-          _vg.urls.push(url);
-          const w = vgEl('div', 'vg-clip');
-          const v = document.createElement('video'); v.src = url; v.controls = true; v.playsInline = true; v.loop = true;
-          const a = vgEl('a', null, '⬇ Baixar cena ' + n); a.href = url; a.download = 'cena_' + n + '.mp4';
-          w.appendChild(v); w.appendChild(a); box.appendChild(w);
-        } catch (e) {}
+    // traz o andamento do job para os cartões e baixa os clipes que ficaram prontos
+    function stAplicar(j) {
+      const prontas = j.prontas || [];
+      const estadoDe = function (n) {
+        if (prontas.indexOf(n) >= 0) return 'pronta';
+        const c = (j.cenas || []).find(function (x) { return x.n === n; });
+        return c ? c.estado : 'fila';
+      };
+      const falhou = (j.status === 'error'), parou = (j.status === 'stopped');
+      const fechar = function (est) { return est === 'pronta' ? est : (falhou ? 'erro' : (parou ? 'vazio' : est)); };
+      if (j.kind === 'full') {
+        for (let n = 1; n <= j.total; n++) {
+          const s = _st.cenas[n] || (_st.cenas[n] = { estado: 'fila', ext: [] });
+          const est = estadoDe(n);
+          if (est === 'pronta' && !s.url) stBaixar(j.id, n, function (url) { s.url = url; s.jobId = j.id; s.num = n; s.estado = 'pronta'; stRender(); });
+          else if (!s.url) s.estado = fechar(est);
+        }
+      } else if (j.kind === 'scene') {
+        const n = j.sceneN, s = _st.cenas[n] || (_st.cenas[n] = { estado: 'fila', ext: [] });
+        const est = estadoDe(n);
+        if (est === 'pronta' && !s.url) stBaixar(j.id, n, function (url) { s.url = url; s.jobId = j.id; s.num = n; s.estado = 'pronta'; stRender(); });
+        else if (!s.url) s.estado = fechar(est);
+      } else {
+        const s = _st.cenas[j.sceneN]; if (!s) return;
+        const e = (s.ext || []).find(function (x) { return x.jobId === j.id; }); if (!e) return;
+        const est = estadoDe(1);
+        if (est === 'pronta' && !e.url) stBaixar(j.id, 1, function (url) { e.url = url; e.estado = 'pronta'; stRender(); });
+        else if (!e.url) e.estado = fechar(est);
       }
     }
+
+    async function stBaixar(jobId, num, aoTerminar) {
+      const k = jobId + ':' + num;
+      if (_st.baixando[k]) return;
+      _st.baixando[k] = true;
+      try {
+        const res = await fetch(API + '/api/videogen/jobs/' + jobId + '/clips/' + num, { headers: { 'Authorization': 'Bearer ' + SESSION.token } });
+        if (!res.ok) throw new Error('clipe indisponível');
+        aoTerminar(URL.createObjectURL(await res.blob()));
+      } catch (e) { delete _st.baixando[k]; }
+    }
+
+    // ── prévia: toca as cenas em sequência com a narração em legenda ──
+    function stParar() {
+      _st.play = null;
+      const vid = vpEl('st-video'); if (vid) { vid.onended = null; }
+      const cap = vpEl('st-cap'); if (cap) cap.style.display = 'none';
+    }
+
+    function stAssistir() {
+      if (_st.play) { stParar(); stRender(); return; }
+      const lista = stItens().filter(function (x) { return x.url; });
+      if (!lista.length) return;
+      _st.play = { i: 0 };
+      const vid = vpEl('st-video'), cap = vpEl('st-cap');
+      const tocar = function () {
+        if (!_st.play) return;
+        const it = lista[_st.play.i];
+        if (!it) { stParar(); stRender(); return; }
+        _st.sel = it.key;
+        stRenderBoard(); stRenderDetalhe();
+        vpEl('st-img').style.display = 'none'; vpEl('st-over').style.display = 'none';
+        vid.src = it.url; vid.setAttribute('data-src', it.url); vid.style.display = '';
+        const fala = !it.ext ? (it.cena.narracao_pt || '') : '';
+        cap.textContent = fala; cap.style.display = fala ? 'block' : 'none';
+        vid.onended = function () { if (_st.play) { _st.play.i += 1; tocar(); } };
+        vid.play().catch(function () {});
+      };
+      vpEl('st-play').textContent = '■ Parar prévia';
+      tocar();
+    }
+
+    window.addEventListener('resize', function () { if (_vp.view === 'estudio') stRenderStage(); });
 
     function vpPick(el) {
       const row = el.parentElement;
@@ -4522,7 +4870,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       vpEl('vp-bloco-pessoa').style.display = p.presenca_humana === 'sem_humano' ? 'none' : 'block';
       vpEl('vp-bloco-voz').style.display = p.narracao_modo === 'nenhuma' ? 'none' : 'block';
       vpEl('vp-musica-aviso').style.display = p.musica ? 'block' : 'none';
-      vpEl('vp-total').textContent = p.n_cenas + (p.n_cenas === 1 ? ' cena' : ' cenas') + ' · cerca de ' + (p.n_cenas * 4) + ' segundos';
+      vpEl('vp-total').textContent = p.n_cenas + (p.n_cenas === 1 ? ' cena' : ' cenas') + ' · cerca de ' + (p.n_cenas * ((_vp.formato && _vp.formato.segundos) || 8)) + ' segundos';
     }
 
     function vpIniciarCarregando() {
@@ -4538,8 +4886,9 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       if (_vp.ocupado || !_vp.product) return;
       _vp.ocupado = true;
       vpMsg('');
-      const veioDoPlano = _vp.view === 'plano';
+      const doEstudio = _vp.view === 'estudio';
       const body = {
+        formato: _vp.formato,
         productId: _vp.product.id,
         subAccountId: _activeSubAccount ? _activeSubAccount.id : undefined,
         preferencias: _vp.prefs,
@@ -4547,20 +4896,23 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       };
       if (_vp.modelo) body.modelo = _vp.modelo;
       if (_vp.imagens.length) body.imagens = _vp.imagens.map(function (i) { return { papel: i.papel }; });
-      vpMostrar('loading');
-      vpIniciarCarregando();
+      if (doEstudio) { stCriando(true); } else { vpMostrar('loading'); vpIniciarCarregando(); }
       try {
         const d = await vpApi('/plan', { method: 'POST', body: JSON.stringify(body) });
         _vp.plano = d.plano;
         _vp.chat = [];
+        Object.keys(_st.cenas).forEach(function (k) { stLimparCena(k); });
+        _st.cenas = {}; _st.sel = 's1'; _st.status = null; _st.erro = null;
+        const gbox = vpEl('st-gen'); if (gbox) gbox.style.display = 'none';
         vpRenderPlano();
         vpChatRender();
-        vpMostrar('plano');
+        vpMostrar('estudio');
       } catch (e) {
-        vpMostrar(veioDoPlano ? 'plano' : 'prefs');
+        vpMostrar(doEstudio ? 'estudio' : 'prefs');
         vpMsg(e.message);
       } finally {
         clearInterval(_vp.timer);
+        stCriando(false);
         _vp.ocupado = false;
       }
     }
@@ -4595,6 +4947,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
           '<textarea class="vp-ta" rows="6" maxlength="420" oninput="vpEditCena(' + i + ',\'prompt_en\',this.value)">' + escapeHtml(c.prompt_en) + '</textarea></details>' +
           '</div>';
       }).join('');
+      if (_vp.view === 'estudio') stRender();
     }
 
     function vpEditCena(i, campo, valor) {
