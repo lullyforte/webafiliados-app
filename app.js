@@ -4531,7 +4531,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       const foto = (_vp.product.imageUrl && /^https:\/\//i.test(_vp.product.imageUrl)) ? _vp.product.imageUrl : '';
       img.src = foto; img.style.display = foto ? '' : 'none';
       cap.style.display = 'none';
-      vpEl('st-badge').textContent = it ? (it.ext ? 'Cena ' + it.n + ' · continuação' : 'Cena ' + it.n) : 'Produto';
+      vpEl('st-badge').textContent = !it ? 'Foto do produto' : (it.url ? (it.ext ? 'Cena ' + it.n + ' · continuação' : 'Cena ' + it.n) : 'Cena ' + it.n + ' · foto inicial, sem vídeo ainda');
       if (it && it.url) {
         if (vid.getAttribute('data-src') !== it.url) { vid.src = it.url; vid.setAttribute('data-src', it.url); }
         vid.style.display = ''; img.style.display = 'none'; over.style.display = 'none';
@@ -4539,9 +4539,12 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         vid.pause(); vid.removeAttribute('src'); vid.removeAttribute('data-src'); vid.style.display = 'none';
         let txt = '';
         if (_st.criando) txt = _st.frase || ST_FRASES[0];
+        else if (_st.ajustando) txt = 'Ajustando o plano…';
         else if (it && it.estado === 'gerando') txt = 'Gerando a cena ' + it.n + '…';
         else if (it && it.estado === 'fila') txt = 'Na fila…';
         else if (it && it.estado === 'erro') txt = 'Esta cena não saiu. Toque em Refazer.';
+        else if (!_vp.plano) txt = 'Escreva o que você quer na barra abaixo e toque em “Criar plano”.';
+        else if (it && it.estado === 'vazio') txt = 'Ainda sem vídeo. Esta é a foto inicial da cena. Toque em “▶ Gerar vídeo” para criar.';
         over.style.display = txt ? 'flex' : 'none';
         vpEl('st-over-txt').textContent = txt;
       }
@@ -4622,12 +4625,12 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       const go = vpEl('st-go'); if (!go) return;
       const tem = !!_vp.plano;
       const txt = (vpEl('st-input').value || '').trim();
-      go.textContent = !tem ? 'Criar plano ✦' : (txt ? 'Ajustar ✦' : '▶ Gerar vídeo');
-      go.classList.toggle('off', !!(_vp.ocupado || _vp.chatBusy || _st.criando || (tem && !txt && _st.emJob)));
+      go.textContent = _st.ajustando ? 'Ajustando…' : (!tem ? 'Criar plano ✦' : (txt ? 'Ajustar ✦' : '▶ Gerar vídeo'));
+      go.classList.toggle('off', !!(_vp.ocupado || _vp.chatBusy || _st.ajustando || _st.criando || (tem && !txt && _st.emJob)));
       const sug = vpEl('st-sug');
       if (tem && sug.childNodes.length === 0) {
         ['Mais divertido', 'Mais direto', 'Sem pessoas', 'Narração mais forte'].forEach(function (s) {
-          const ch = vgEl('div', 'st-chip', s); ch.onclick = function () { vpEl('st-input').value = s; stEnviar(); }; sug.appendChild(ch);
+          const ch = vgEl('div', 'st-chip', s); ch.onclick = function () { if (_vp.chatBusy || _st.ajustando || _st.criando) return; vpEl('st-input').value = s; stEnviar(); }; sug.appendChild(ch);
         });
       }
       if (sug) sug.style.display = tem ? 'flex' : 'none';
@@ -4654,9 +4657,9 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       }
       if (!txt) return stGerarTudo();
       inp.value = '';
-      stRenderBotao();
-      await vpChatEnviar(txt);
+      _st.ajustando = true;
       stRender();
+      try { await vpChatEnviar(txt); } finally { _st.ajustando = false; stRender(); }
     }
 
     // ── geração no Kaggle ──
