@@ -4716,6 +4716,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         const d = await vgApi('/jobs', { method: 'POST', body: JSON.stringify(body) });
         _st.jobId = d.id; _st.jobKind = body.kind; _st.jobCena = body.cena || null; _st.inicio = Date.now();
         vpAutoSalvar(['titulo']);
+        vpLocalSalvar();
         const n = body.cena;
         if (body.kind === 'full') {
           for (let i = 1; i <= _vp.plano.cenas.length; i++) { stLimparCena(i); _st.cenas[i] = { estado: 'fila', ext: [] }; }
@@ -4781,7 +4782,9 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
               + (prontas === 0 && !atual ? '. Ainda não dá para estimar quanto falta; a primeira vez demora mais.' : '');
           stGenTexto(txt, j.status === 'downloading' ? 95 : Math.max(5, Math.round((prontas / Math.max(1, j.total)) * 90)), j.status === 'running' || j.status === 'pushing');
           stRender();
-        } catch (e) { /* falha de rede: tenta de novo */ }
+        } catch (e) {
+          if (/não encontrada/i.test(e.message || '')) { _st.emJob = false; _st.jobId = null; _st.status = null; stRender(); return; }
+        }
         stPoll();
       }, 5000);
     }
@@ -4864,7 +4867,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
     // HISTÓRICO DE TRABALHOS (cartões na tela do link) + salvamento automático
     // Backend: /api/videoprojects
     // ═══════════════════════════════════════════════════════════════
-    let _hist = { lista: [], timer: null, apagar: null, apagarTimer: null, salvarTimer: null, sujo: {} };
+    let _hist = { lista: [], erro: null, timer: null, apagar: null, apagarTimer: null, salvarTimer: null, sujo: {} };
     const HIST_ROTULO = { tentativa: 'Sem plano', plano: 'Plano pronto', gerando: 'Gerando…', pronto: 'Pronto', parado: 'Parado', erro: 'Erro', expirado: 'Vídeo expirado' };
 
     async function vprApi(path, opts) {
@@ -4894,7 +4897,8 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       try {
         const d = await vprApi('/');
         _hist.lista = d.projetos || [];
-      } catch (e) { /* mantém a lista que já tinha */ }
+        _hist.erro = null;
+      } catch (e) { _hist.erro = e.message || 'erro desconhecido'; }
       vpHistRender();
       if (_vp.view === 'link' && _hist.lista.some(function (p) { return p.status === 'gerando'; })) {
         _hist.timer = setTimeout(vpHistCarregar, 8000);
@@ -4906,9 +4910,36 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       if (!box) return;
       box.textContent = '';
       const lista = _hist.lista.slice().sort(function (a, b) { return (b.status === 'gerando') - (a.status === 'gerando'); });
-      if (!lista.length) { box.style.display = 'none'; return; }
+      const local = vpLocalLer();
+      const localSo = local && !lista.some(function (p) { return p.id === local.projectId; });
+      if (!lista.length && !localSo && !_hist.erro) { box.style.display = 'none'; return; }
       box.style.display = 'block';
       box.appendChild(vgEl('div', 'hs-titulo', 'Seus últimos trabalhos'));
+      if (_hist.erro) {
+        const er = vgEl('div', 'vg-box', 'Não consegui carregar o histórico: ' + _hist.erro + ' · toque para tentar de novo');
+        er.style.cssText = 'margin-bottom:10px;font-size:12.5px;cursor:pointer;'; er.onclick = vpHistCarregar; box.appendChild(er);
+      }
+      if (localSo) {
+        const card = vgEl('div', 'hs-card');
+        card.onclick = vpLocalRestaurar;
+        const im = document.createElement('img'); im.className = 'hs-thumb'; im.alt = '';
+        if (local.product && local.product.imageUrl && /^https:\/\//i.test(local.product.imageUrl)) im.src = local.product.imageUrl;
+        card.appendChild(im);
+        const info = vgEl('div', 'hs-info');
+        info.appendChild(vgEl('div', 'hs-nome', (local.product && local.product.name) || 'Produto'));
+        const sub = vgEl('div', 'hs-sub');
+        sub.appendChild(vgEl('span', 'hs-chip' + (local.jobId ? ' gerando' : ''), local.jobId ? 'Continuar de onde parou' : (local.plano ? 'Plano pronto' : 'Sem plano')));
+        const q = vpHaQuanto(local.ts ? new Date(local.ts).toISOString() : null);
+        if (q) sub.appendChild(vgEl('span', null, q));
+        info.appendChild(sub); card.appendChild(info);
+        const x = vgEl('div', 'hs-x' + (_hist.apagar === 'local' ? ' sure' : ''), _hist.apagar === 'local' ? 'Apagar?' : '✕');
+        x.onclick = function (ev) {
+          ev.stopPropagation();
+          if (_hist.apagar !== 'local') { _hist.apagar = 'local'; vpHistRender(); clearTimeout(_hist.apagarTimer); _hist.apagarTimer = setTimeout(function () { _hist.apagar = null; vpHistRender(); }, 4000); return; }
+          _hist.apagar = null; try { localStorage.removeItem('wa_vp_ultimo'); } catch (e2) {} vpHistRender();
+        };
+        card.appendChild(x); box.appendChild(card);
+      }
       lista.forEach(function (p) {
         const card = vgEl('div', 'hs-card' + (p.status === 'gerando' ? ' gerando' : ''));
         card.onclick = function () { vpAbrirProjeto(p.id); };
@@ -4950,7 +4981,8 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       try {
         const d = await vprApi('/', { method: 'POST', body: JSON.stringify({ produto: _vp.product, link: link || '', titulo: (_vp.product && _vp.product.name) || '', formato: _vp.formato, imagens: [] }) });
         _vp.projectId = d.id;
-      } catch (e) { /* sem histórico nesta vez; o app continua funcionando */ }
+        vpLocalSalvar();
+      } catch (e) { vpMsg('O histórico não foi salvo no servidor: ' + e.message); vpLocalSalvar(); }
     }
 
     async function vpGarantirProjeto() {
@@ -4959,6 +4991,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
 
     // salva só o que mudou, 1,5 s depois da última mudança
     function vpAutoSalvar(campos) {
+      vpLocalSalvar();
       if (!_vp.projectId) return;
       (campos || []).forEach(function (c) { _hist.sujo[c] = true; });
       clearTimeout(_hist.salvarTimer);
@@ -5025,6 +5058,46 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         _st.status = 'stopped'; _st.aviso = 'A última geração foi parada.';
       } else if (ultimo.status === 'done' && !(ultimo.prontas || []).length) {
         _st.status = 'expirado'; _st.aviso = 'Os vídeos desta geração não estão mais no servidor. Toque em “▶ Gerar vídeo” para criar de novo.';
+      }
+    }
+
+    // ── Cópia no próprio celular: "continuar de onde parou" mesmo se o servidor falhar ──
+    function vpLocalLer() {
+      try { const s = JSON.parse(localStorage.getItem('wa_vp_ultimo') || 'null'); return s && s.product ? s : null; } catch (e) { return null; }
+    }
+
+    function vpLocalSalvar() {
+      if (!_vp.product) return;
+      try {
+        let prod = _vp.product;
+        if (JSON.stringify(prod).length > 20000) prod = { id: prod.id, name: prod.name, imageUrl: prod.imageUrl };
+        localStorage.setItem('wa_vp_ultimo', JSON.stringify({
+          projectId: _vp.projectId, product: prod, link: (vpEl('vp-link').value || '').trim(), formato: _vp.formato,
+          plano: _vp.plano, instrucoes: vpEl('vp-instrucoes') ? vpEl('vp-instrucoes').value : '', jobId: _st.jobId || null, ts: Date.now()
+        }));
+      } catch (e) { /* sem espaço: segue só com o servidor */ }
+    }
+
+    async function vpLocalRestaurar() {
+      const s = vpLocalLer();
+      if (!s || _vp.ocupado) return;
+      if (s.projectId) {
+        await vpAbrirProjeto(s.projectId);
+        if (_vp.product && _vp.projectId === s.projectId) return; // o servidor tinha o trabalho
+      }
+      _vp.projectId = s.projectId || null; _vp.product = s.product; _vp.plano = s.plano || null; _vp.chat = [];
+      _vp.favSel = null; _vp.modelo = null; _vp.imagens = []; _vp.formato = s.formato || _vp.formato;
+      vpEl('vp-link').value = s.link || '';
+      _st = stNovo();
+      await vpCarregarDefaults();
+      vpEl('vp-instrucoes').value = s.instrucoes || '';
+      vpRenderProduto(); vpRenderPrefs();
+      if (_vp.plano) { vpRenderPlano(); vpChatRender(); }
+      vpMostrar('estudio');
+      if (s.jobId) {
+        _st.jobId = s.jobId; _st.emJob = true; _st.inicio = Date.now(); _st.status = 'enviando';
+        stGenTexto('Retomando o acompanhamento da geração…', 5, true);
+        stPoll();
       }
     }
 
