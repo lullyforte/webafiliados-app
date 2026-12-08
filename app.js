@@ -4125,6 +4125,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
     const VP_TIPO = { gancho: 'Gancho', desenvolvimento: 'Desenvolvimento', cta: 'Chamada final' };
     let _vp = { product: null, prefs: null, plano: null, view: 'link', ocupado: false, subId: null, timer: null, msgTimer: null, chat: [], chatBusy: false, favs: [], favSel: null, modelo: null, favManage: false, favApagar: null, imagens: [], formato: null };
     _vp.formato = vpLerFormato();
+    _vp.projectId = null;
 
     function vpEl(id) { return document.getElementById(id); }
     document.addEventListener('input', function (e) {
@@ -4182,6 +4183,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         if (el) el.style.display = (x === v) ? 'block' : 'none';
       });
       _vp.view = v;
+      if (v === 'link') vpHistCarregar();
       const barra = vpEl('st-bar'); if (barra) barra.style.display = (v === 'estudio') ? 'flex' : 'none';
       if (v === 'prefs') vpRenderFormato();
       if (v === 'estudio') stRender();
@@ -4237,6 +4239,8 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         try { localStorage.removeItem('wa_draft_vplink'); } catch (e) {}
         _vp.favSel = null; _vp.modelo = null; _vp.imagens = [];
         _st = stNovo();
+        _vp.projectId = null;
+        vpCriarProjeto(link);
         vpRenderProduto();
         vpMostrar('estudio');
         vpCarregarDefaults().then(() => vpCarregarFavoritos()).then(() => {
@@ -4271,7 +4275,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       }
       box.appendChild(info);
       const trocar = document.createElement('div'); trocar.className = 'vp-prod-trocar'; trocar.textContent = 'Trocar';
-      trocar.onclick = function () { _vp.product = null; _vp.plano = null; _vp.chat = []; _vp.favSel = null; _vp.modelo = null; _vp.imagens = []; _st = stNovo(); vpEl('vp-link').value = ''; vpMostrar('link'); };
+      trocar.onclick = function () { _vp.product = null; _vp.plano = null; _vp.chat = []; _vp.favSel = null; _vp.modelo = null; _vp.imagens = []; _vp.projectId = null; _st = stNovo(); vpEl('vp-link').value = ''; vpMostrar('link'); };
       box.appendChild(trocar);
       vpRenderImagens();
     }
@@ -4296,9 +4300,9 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         const t = document.createElement('div'); t.className = 'vp-img-t';
         const im = document.createElement('img'); im.className = 'vp-img-f'; im.src = img.dataUrl; im.alt = '';
         const x = document.createElement('div'); x.className = 'vp-img-x'; x.textContent = '×';
-        x.onclick = function () { _vp.imagens = _vp.imagens.filter(function (o) { return o.id !== img.id; }); vpRenderImagens(); };
+        x.onclick = function () { _vp.imagens = _vp.imagens.filter(function (o) { return o.id !== img.id; }); vpAutoSalvar(['imagens']); vpRenderImagens(); };
         const l = document.createElement('div'); l.className = 'vp-img-papel'; l.textContent = VP_PAPEL_ROTULO[img.papel];
-        l.onclick = function () { img.papel = VP_PAPEIS[(VP_PAPEIS.indexOf(img.papel) + 1) % VP_PAPEIS.length]; vpRenderImagens(); };
+        l.onclick = function () { img.papel = VP_PAPEIS[(VP_PAPEIS.indexOf(img.papel) + 1) % VP_PAPEIS.length]; vpAutoSalvar(['imagens']); vpRenderImagens(); };
         t.appendChild(im); t.appendChild(x); t.appendChild(l); box.appendChild(t);
       });
       const mais = document.createElement('div');
@@ -4338,6 +4342,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
           _vp.imagens.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), dataUrl: dataUrl, papel: 'pessoa' });
         } catch (e) { vpMsg(e.message); }
       }
+      vpAutoSalvar(['imagens']);
       vpRenderImagens();
     }
 
@@ -4454,6 +4459,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       const k = el.parentElement.dataset.fk;
       _vp.formato[k] = k === 'proporcao' ? el.dataset.value : parseInt(el.dataset.value, 10);
       try { localStorage.setItem('wa_vp_formato', JSON.stringify(_vp.formato)); } catch (e) {}
+      vpAutoSalvar(['formato']);
       vpRenderFormato();
     }
 
@@ -4481,7 +4487,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       if (paraFormato) { const c = vpEl('vp-fmt-card'); if (c) setTimeout(function () { c.scrollIntoView({ block: 'start' }); }, 50); }
     }
 
-    function stTrocar() { _vp.product = null; _vp.plano = null; _vp.chat = []; _vp.favSel = null; _vp.modelo = null; _vp.imagens = []; _st = stNovo(); vpEl('vp-link').value = ''; vpMostrar('link'); }
+    function stTrocar() { _vp.product = null; _vp.plano = null; _vp.chat = []; _vp.favSel = null; _vp.modelo = null; _vp.imagens = []; _vp.projectId = null; _st = stNovo(); vpEl('vp-link').value = ''; vpMostrar('link'); }
 
     // itens do storyboard: cada cena + as continuações dela
     function stItens() {
@@ -4659,7 +4665,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       inp.value = '';
       _st.ajustando = true;
       stRender();
-      try { await vpChatEnviar(txt); } finally { _st.ajustando = false; stRender(); }
+      try { await vpChatEnviar(txt); vpAutoSalvar(['plano', 'prefs']); } finally { _st.ajustando = false; stRender(); }
     }
 
     // ── geração no Kaggle ──
@@ -4703,11 +4709,13 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
           const r = vgEl('div', 'st-btns'); const b = vgEl('div', 'st-b red', 'Abrir Apps'); b.onclick = function () { showAppsScreen(); }; r.appendChild(b); box.appendChild(r);
           return;
         }
-        const body = Object.assign({ productId: _vp.product.id, plano: { cenas: _vp.plano.cenas }, formato: _vp.formato }, extra);
+        await vpGarantirProjeto();
+        const body = Object.assign({ productId: _vp.product.id, plano: { cenas: _vp.plano.cenas }, formato: _vp.formato, projectId: _vp.projectId || undefined }, extra);
         _st.emJob = true; _st.parando = false; _st.status = 'enviando';
         stGenTexto('Enviando ao Kaggle…', 3);
         const d = await vgApi('/jobs', { method: 'POST', body: JSON.stringify(body) });
         _st.jobId = d.id; _st.jobKind = body.kind; _st.jobCena = body.cena || null; _st.inicio = Date.now();
+        vpAutoSalvar(['titulo']);
         const n = body.cena;
         if (body.kind === 'full') {
           for (let i = 1; i <= _vp.plano.cenas.length; i++) { stLimparCena(i); _st.cenas[i] = { estado: 'fila', ext: [] }; }
@@ -4760,9 +4768,17 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
             return;
           }
           const atual = (j.cenas || []).find(function (c) { return c.estado === 'gerando'; });
+          // estimativa do que falta: só depois que alguma cena terminou, com o tempo real dela
+          const tempos = (j.cenas || []).filter(function (c) { return c.estado === 'pronta' && c.seg; }).map(function (c) { return c.seg; });
+          let falta = '';
+          if (tempos.length && j.total > prontas) {
+            const media = tempos.reduce(function (a, b) { return a + b; }, 0) / tempos.length;
+            falta = ' · faltam cerca de ' + Math.max(1, Math.round(media * (j.total - prontas) / 60)) + ' min';
+          }
           const txt = j.status === 'downloading' ? 'Baixando os clipes…'
-            : (atual ? 'Gerando a cena ' + atual.n : 'Preparando o modelo no Kaggle') + ' · ' + prontas + ' de ' + j.total + ' prontas · ' + min + ' min'
-              + (prontas === 0 && !atual ? '. A primeira vez demora mais.' : '');
+            : (atual ? 'Gerando a cena ' + atual.n : 'Preparando o modelo no Kaggle') + ' · ' + prontas + ' de ' + j.total + ' prontas'
+              + ' · rodando há ' + min + ' min' + falta
+              + (prontas === 0 && !atual ? '. Ainda não dá para estimar quanto falta; a primeira vez demora mais.' : '');
           stGenTexto(txt, j.status === 'downloading' ? 95 : Math.max(5, Math.round((prontas / Math.max(1, j.total)) * 90)), j.status === 'running' || j.status === 'pushing');
           stRender();
         } catch (e) { /* falha de rede: tenta de novo */ }
@@ -4844,6 +4860,202 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
 
     window.addEventListener('resize', function () { if (_vp.view === 'estudio') stRenderStage(); });
 
+    // ═══════════════════════════════════════════════════════════════
+    // HISTÓRICO DE TRABALHOS (cartões na tela do link) + salvamento automático
+    // Backend: /api/videoprojects
+    // ═══════════════════════════════════════════════════════════════
+    let _hist = { lista: [], timer: null, apagar: null, apagarTimer: null, salvarTimer: null, sujo: {} };
+    const HIST_ROTULO = { tentativa: 'Sem plano', plano: 'Plano pronto', gerando: 'Gerando…', pronto: 'Pronto', parado: 'Parado', erro: 'Erro', expirado: 'Vídeo expirado' };
+
+    async function vprApi(path, opts) {
+      if (!SESSION || !SESSION.token) throw new Error('Sua sessão expirou. Entre de novo.');
+      const res = await fetch(API + '/api/videoprojects' + path, Object.assign({
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SESSION.token }
+      }, opts || {}));
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (res.status === 401) throw new Error('Sua sessão expirou. Entre de novo.');
+      if (!res.ok) throw new Error(data.error || ('Erro ' + res.status));
+      return data;
+    }
+
+    function vpHaQuanto(iso) {
+      const t = iso ? Date.parse(iso) : NaN;
+      if (isNaN(t)) return '';
+      const min = Math.max(0, Math.round((Date.now() - t) / 60000));
+      if (min < 1) return 'agora';
+      if (min < 60) return 'há ' + min + ' min';
+      if (min < 1440) return 'há ' + Math.round(min / 60) + ' h';
+      return 'há ' + Math.round(min / 1440) + ' d';
+    }
+
+    async function vpHistCarregar() {
+      clearTimeout(_hist.timer);
+      try {
+        const d = await vprApi('/');
+        _hist.lista = d.projetos || [];
+      } catch (e) { /* mantém a lista que já tinha */ }
+      vpHistRender();
+      if (_vp.view === 'link' && _hist.lista.some(function (p) { return p.status === 'gerando'; })) {
+        _hist.timer = setTimeout(vpHistCarregar, 8000);
+      }
+    }
+
+    function vpHistRender() {
+      const box = vpEl('vp-hist');
+      if (!box) return;
+      box.textContent = '';
+      const lista = _hist.lista.slice().sort(function (a, b) { return (b.status === 'gerando') - (a.status === 'gerando'); });
+      if (!lista.length) { box.style.display = 'none'; return; }
+      box.style.display = 'block';
+      box.appendChild(vgEl('div', 'hs-titulo', 'Seus últimos trabalhos'));
+      lista.forEach(function (p) {
+        const card = vgEl('div', 'hs-card' + (p.status === 'gerando' ? ' gerando' : ''));
+        card.onclick = function () { vpAbrirProjeto(p.id); };
+        const im = document.createElement('img'); im.className = 'hs-thumb'; im.alt = '';
+        if (p.produto && p.produto.imageUrl && /^https:\/\//i.test(p.produto.imageUrl)) im.src = p.produto.imageUrl;
+        card.appendChild(im);
+        const info = vgEl('div', 'hs-info');
+        info.appendChild(vgEl('div', 'hs-nome', p.titulo || 'Produto'));
+        const sub = vgEl('div', 'hs-sub');
+        let rot = HIST_ROTULO[p.status] || p.status;
+        if (p.status === 'gerando' && p.total) rot = 'Gerando ' + p.prontas + ' de ' + p.total;
+        sub.appendChild(vgEl('span', 'hs-chip ' + p.status, rot));
+        const resto = [p.nCenas ? p.nCenas + (p.nCenas === 1 ? ' cena' : ' cenas') : '', vpHaQuanto(p.atualizadoEm)].filter(Boolean).join(' · ');
+        if (resto) sub.appendChild(vgEl('span', null, resto));
+        info.appendChild(sub);
+        card.appendChild(info);
+        const sure = _hist.apagar === p.id;
+        const x = vgEl('div', 'hs-x' + (sure ? ' sure' : ''), sure ? 'Apagar?' : '✕');
+        x.onclick = function (ev) { ev.stopPropagation(); vpHistApagar(p.id); };
+        card.appendChild(x);
+        box.appendChild(card);
+      });
+    }
+
+    async function vpHistApagar(id) {
+      if (_hist.apagar !== id) {
+        _hist.apagar = id; vpHistRender();
+        clearTimeout(_hist.apagarTimer);
+        _hist.apagarTimer = setTimeout(function () { _hist.apagar = null; vpHistRender(); }, 4000);
+        return;
+      }
+      _hist.apagar = null;
+      try { await vprApi('/' + id, { method: 'DELETE' }); } catch (e) { vpMsg(e.message); }
+      if (_vp.projectId === id) _vp.projectId = null;
+      vpHistCarregar();
+    }
+
+    async function vpCriarProjeto(link) {
+      try {
+        const d = await vprApi('/', { method: 'POST', body: JSON.stringify({ produto: _vp.product, link: link || '', titulo: (_vp.product && _vp.product.name) || '', formato: _vp.formato, imagens: [] }) });
+        _vp.projectId = d.id;
+      } catch (e) { /* sem histórico nesta vez; o app continua funcionando */ }
+    }
+
+    async function vpGarantirProjeto() {
+      if (!_vp.projectId && _vp.product) await vpCriarProjeto((vpEl('vp-link').value || '').trim());
+    }
+
+    // salva só o que mudou, 1,5 s depois da última mudança
+    function vpAutoSalvar(campos) {
+      if (!_vp.projectId) return;
+      (campos || []).forEach(function (c) { _hist.sujo[c] = true; });
+      clearTimeout(_hist.salvarTimer);
+      _hist.salvarTimer = setTimeout(vpSalvarAgora, 1500);
+    }
+
+    async function vpSalvarAgora() {
+      const id = _vp.projectId;
+      if (!id) return;
+      const campos = Object.keys(_hist.sujo);
+      _hist.sujo = {};
+      if (!campos.length) return;
+      const fonte = {
+        plano: function () { return _vp.plano; }, prefs: function () { return _vp.prefs; },
+        instrucoes: function () { return vpEl('vp-instrucoes').value; }, formato: function () { return _vp.formato; },
+        imagens: function () { return _vp.imagens; }, produto: function () { return _vp.product; },
+        link: function () { return vpEl('vp-link').value; }, titulo: function () { return (_vp.product && _vp.product.name) || ''; }
+      };
+      const body = {};
+      campos.forEach(function (c) { if (fonte[c]) body[c] = fonte[c](); });
+      try { await vprApi('/' + id, { method: 'PUT', body: JSON.stringify(body) }); }
+      catch (e) { campos.forEach(function (c) { _hist.sujo[c] = true; }); }
+    }
+
+    // reconstrói os cartões das cenas a partir das gerações salvas
+    function stRetomar(jobs) {
+      const st = stNovo();
+      const cenas = st.cenas;
+      (jobs || []).forEach(function (j) {
+        const ativo = ['pushing', 'running', 'downloading'].indexOf(j.status) >= 0;
+        const prontas = j.prontas || [];
+        const estadoDe = function (n) {
+          if (prontas.indexOf(n) >= 0) return 'pronta';
+          if (ativo) { const c = (j.cenas || []).find(function (x) { return x.n === n; }); return c ? c.estado : 'fila'; }
+          return j.status === 'error' ? 'erro' : 'vazio';
+        };
+        if (j.kind === 'full') {
+          Object.keys(cenas).forEach(function (k) { delete cenas[k]; });
+          for (let n = 1; n <= j.total; n++) cenas[n] = { estado: estadoDe(n), ext: [], jobId: j.id, num: n };
+        } else if (j.kind === 'scene') {
+          cenas[j.sceneN] = { estado: estadoDe(j.sceneN), ext: [], jobId: j.id, num: j.sceneN };
+        } else {
+          const s = cenas[j.sceneN] || (cenas[j.sceneN] = { estado: 'vazio', ext: [] });
+          s.ext.push({ jobId: j.id, estado: estadoDe(1), url: null });
+        }
+      });
+      _st = st;
+      Object.keys(cenas).forEach(function (n) {
+        const s = cenas[n];
+        if (s.estado === 'pronta') stBaixar(s.jobId, s.num, function (url) { s.url = url; stRender(); });
+        s.ext.forEach(function (e) { if (e.estado === 'pronta') stBaixar(e.jobId, 1, function (url) { e.url = url; stRender(); }); });
+      });
+      const ultimo = (jobs || [])[(jobs || []).length - 1];
+      if (!ultimo) return;
+      if (['pushing', 'running', 'downloading'].indexOf(ultimo.status) >= 0) {
+        _st.jobId = ultimo.id; _st.jobKind = ultimo.kind; _st.jobCena = ultimo.sceneN; _st.emJob = true;
+        _st.inicio = ultimo.criadoEm ? Date.parse(ultimo.criadoEm) : Date.now();
+        _st.status = 'enviando';
+        stPoll();
+      } else if (ultimo.status === 'error') {
+        _st.status = 'error';
+        _st.aviso = 'Na última tentativa não deu certo: ' + (ultimo.erro || 'erro desconhecido') + ' Você pode tentar de novo.';
+      } else if (ultimo.status === 'stopped') {
+        _st.status = 'stopped'; _st.aviso = 'A última geração foi parada.';
+      } else if (ultimo.status === 'done' && !(ultimo.prontas || []).length) {
+        _st.status = 'expirado'; _st.aviso = 'Os vídeos desta geração não estão mais no servidor. Toque em “▶ Gerar vídeo” para criar de novo.';
+      }
+    }
+
+    async function vpAbrirProjeto(id) {
+      if (_vp.ocupado) return;
+      _vp.ocupado = true;
+      try {
+        const d = await vprApi('/' + id);
+        const p = d.projeto;
+        if (!p.produto) throw new Error('Este trabalho não tem produto salvo.');
+        _vp.projectId = p.id; _vp.product = p.produto; _vp.plano = p.plano || null; _vp.chat = [];
+        _vp.favSel = null; _vp.modelo = null; _vp.imagens = p.imagens || []; _vp.formato = p.formato;
+        vpEl('vp-link').value = p.link || '';
+        await vpCarregarDefaults();
+        if (p.prefs) _vp.prefs = Object.assign({}, _vp.prefs || {}, p.prefs);
+        vpEl('vp-instrucoes').value = p.instrucoes || '';
+        stRetomar(p.jobs);
+        _st.sel = 's1';
+        vpRenderProduto(); vpRenderPrefs();
+        if (_vp.plano) { vpRenderPlano(); vpChatRender(); }
+        vpMostrar('estudio');
+        if (_st.aviso) stGenTexto(_st.aviso);
+        else if (_st.emJob) stGenTexto('Retomando o acompanhamento da geração…', 5, true);
+        vpCarregarFavoritos();
+      } catch (e) {
+        vpMsg(e.message);
+      } finally {
+        _vp.ocupado = false;
+      }
+    }
+
     function vpPick(el) {
       const row = el.parentElement;
       let v = el.dataset.value;
@@ -4910,6 +5122,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         vpRenderPlano();
         vpChatRender();
         vpMostrar('estudio');
+        vpGarantirProjeto().then(function () { vpAutoSalvar(['plano', 'prefs', 'instrucoes', 'formato', 'imagens', 'produto', 'link']); });
       } catch (e) {
         vpMostrar(doEstudio ? 'estudio' : 'prefs');
         vpMsg(e.message);
@@ -4955,6 +5168,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
 
     function vpEditCena(i, campo, valor) {
       if (_vp.plano && _vp.plano.cenas[i]) _vp.plano.cenas[i][campo] = valor;
+      vpAutoSalvar(['plano']);
     }
 
 
