@@ -4701,9 +4701,13 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
 
     async function stDisparar(extra) {
       if (_st.emJob) return;
+      _st.emJob = true; _st.status = 'enviando';
+      stGenTexto('Enviando ao Kaggle…', 3);
+      stRender();
       try {
         await vgCarregar();
         if (!_vg.connected) {
+          _st.emJob = false; _st.status = null; stRender();
           const box = vpEl('st-gen'); box.style.display = 'block'; box.textContent = '';
           box.appendChild(vgEl('div', 'vg-status', 'Conecte sua conta do Kaggle primeiro, na tela Apps → Servidor de vídeo.'));
           const r = vgEl('div', 'st-btns'); const b = vgEl('div', 'st-b red', 'Abrir Apps'); b.onclick = function () { showAppsScreen(); }; r.appendChild(b); box.appendChild(r);
@@ -4711,8 +4715,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         }
         await vpGarantirProjeto();
         const body = Object.assign({ productId: _vp.product.id, plano: { cenas: _vp.plano.cenas }, formato: _vp.formato, projectId: _vp.projectId || undefined }, extra);
-        _st.emJob = true; _st.parando = false; _st.status = 'enviando';
-        stGenTexto('Enviando ao Kaggle…', 3);
+        _st.parando = false;
         const d = await vgApi('/jobs', { method: 'POST', body: JSON.stringify(body) });
         _st.jobId = d.id; _st.jobKind = body.kind; _st.jobCena = body.cena || null; _st.inicio = Date.now();
         vpAutoSalvar(['titulo']);
@@ -4728,7 +4731,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
           _st.sel = 'e' + d.id;
         }
         stRender();
-        stPoll();
+        stPoll(true);
       } catch (e) {
         _st.emJob = false; _st.status = null;
         stGenTexto(e.message);
@@ -4751,7 +4754,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       stGenTexto('Parando ao fim da cena atual…', null, true);
     }
 
-    function stPoll() {
+    function stPoll(primeira) {
       clearTimeout(_st.timer);
       _st.timer = setTimeout(async function () {
         if (!_st.jobId) return;
@@ -4786,7 +4789,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
           if (/não encontrada/i.test(e.message || '')) { _st.emJob = false; _st.jobId = null; _st.status = null; stRender(); return; }
         }
         stPoll();
-      }, 5000);
+      }, primeira ? 1500 : 5000);
     }
 
     // traz o andamento do job para os cartões e baixa os clipes que ficaram prontos
@@ -5050,7 +5053,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         _st.jobId = ultimo.id; _st.jobKind = ultimo.kind; _st.jobCena = ultimo.sceneN; _st.emJob = true;
         _st.inicio = ultimo.criadoEm ? Date.parse(ultimo.criadoEm) : Date.now();
         _st.status = 'enviando';
-        stPoll();
+        stPoll(true);
       } else if (ultimo.status === 'error') {
         _st.status = 'error';
         _st.aviso = 'Na última tentativa não deu certo: ' + (ultimo.erro || 'erro desconhecido') + ' Você pode tentar de novo.';
@@ -5097,7 +5100,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
       if (s.jobId) {
         _st.jobId = s.jobId; _st.emJob = true; _st.inicio = Date.now(); _st.status = 'enviando';
         stGenTexto('Retomando o acompanhamento da geração…', 5, true);
-        stPoll();
+        stPoll(true);
       }
     }
 
@@ -5126,6 +5129,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         vpMsg(e.message);
       } finally {
         _vp.ocupado = false;
+        if (_vp.view === 'estudio') stRender();
       }
     }
 
@@ -5201,8 +5205,8 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
         vpMsg(e.message);
       } finally {
         clearInterval(_vp.timer);
-        stCriando(false);
         _vp.ocupado = false;
+        stCriando(false);
       }
     }
 
