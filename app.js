@@ -4777,7 +4777,7 @@ Responda EXATAMENTE neste formato JSON puro (sem markdown, sem backticks, sem co
             falta = ' · faltam cerca de ' + Math.max(1, Math.round(media * (j.total - prontas) / 60)) + ' min';
           }
           const txt = j.status === 'downloading' ? 'Baixando os clipes…'
-            : (atual ? 'Gerando a cena ' + atual.n : 'Preparando o modelo no Kaggle') + ' · ' + prontas + ' de ' + j.total + ' prontas'
+            : (atual ? 'Gerando a cena ' + atual.n + (atual.parte && atual.de ? ' (parte ' + atual.parte + ' de ' + atual.de + ')' : '') : 'Preparando o Kaggle' + (j.etapa ? ': ' + j.etapa : '')) + ' · ' + prontas + ' de ' + j.total + ' prontas'
               + ' · rodando há ' + min + ' min' + falta
               + (prontas === 0 && !atual ? '. Ainda não dá para estimar quanto falta; a primeira vez demora mais.' : '');
           stGenTexto(txt, j.status === 'downloading' ? 95 : Math.max(5, Math.round((prontas / Math.max(1, j.total)) * 90)), j.status === 'running' || j.status === 'pushing');
